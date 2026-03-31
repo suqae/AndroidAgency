@@ -4,15 +4,16 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#F5F5F5">
+    android:background="@color/gray_light">
 
     <androidx.appcompat.widget.Toolbar
         android:id="@+id/toolbar"
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"
-        android:background="#2196F3"
-        app:title="Агентство недвижимости"
-        app:titleTextColor="#FFFFFF">
+        android:background="@color/primary_red"
+        app:title="Real Estate"
+        app:titleTextColor="@color/white"
+        app:titleTextAppearance="@style/TextAppearance.AppCompat.Widget.ActionBar.Title">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -21,24 +22,43 @@
             android:orientation="horizontal"
             android:layout_marginEnd="16dp">
 
-            <ImageView
-                android:id="@+id/ivFavorites"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:src="@drawable/ic_favorite_border"
-                android:padding="8dp"
-                android:layout_gravity="center_vertical"
-                android:background="?selectableItemBackgroundBorderless"/>
+            <RelativeLayout
+                android:id="@+id/favoritesLayout"
+                android:layout_width="48dp"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:background="?selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true">
 
-            <ImageView
-                android:id="@+id/ivProfile"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:src="@drawable/ic_profile"
-                android:padding="8dp"
-                android:layout_gravity="center_vertical"
-                android:layout_marginStart="16dp"
-                android:background="?selectableItemBackgroundBorderless"/>
+                <ImageView
+                    android:id="@+id/ivFavorites"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_favorite_border"
+                    android:layout_centerInParent="true"
+                    android:tint="@color/white"/>
+
+            </RelativeLayout>
+
+            <RelativeLayout
+                android:id="@+id/profileLayout"
+                android:layout_width="48dp"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:background="?selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/ivProfile"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_profile"
+                    android:layout_centerInParent="true"
+                    android:tint="@color/white"/>
+
+            </RelativeLayout>
 
         </LinearLayout>
 
@@ -48,14 +68,20 @@
         android:id="@+id/btnAddProperty"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Добавить объект"
-        android:backgroundTint="#4CAF50"
-        android:layout_margin="16dp"/>
+        android:text="+ Добавить объявление"
+        android:backgroundTint="@color/primary_red"
+        android:textColor="@color/white"
+        android:textSize="16sp"
+        android:padding="12dp"
+        android:layout_margin="16dp"
+        android:fontFamily="sans-serif-medium"
+        app:cornerRadius="12dp"/>
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/recyclerView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:padding="8dp"/>
+        android:padding="4dp"
+        android:clipToPadding="false"/>
 
 </LinearLayout>

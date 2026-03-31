@@ -3,7 +3,6 @@ package com.example.borisovegor331;
 import androidx.appcompat.app.AppCompatActivity;
 import android.content.Intent;
 import android.os.Bundle;
-import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
@@ -23,10 +22,18 @@ public class LoginActivity extends AppCompatActivity {
 
         sessionManager = new UserSessionManager(this);
 
+        // Создаем тестового пользователя, если нет ни одного
+        if (sessionManager.getAllUsers().isEmpty()) {
+            User testUser = new User("test@test.com", "1234", "Тестовый", "+79991234567");
+            sessionManager.saveUser(testUser);
+            Toast.makeText(this, "Создан тестовый пользователь: test@test.com / 1234", Toast.LENGTH_LONG).show();
+        }
+
         // Проверяем, не авторизован ли пользователь уже
         if (sessionManager.isLoggedIn()) {
             startActivity(new Intent(LoginActivity.this, MainActivity.class));
             finish();
+            return;
         }
 
         etEmail = findViewById(R.id.etEmail);
@@ -53,14 +60,19 @@ public class LoginActivity extends AppCompatActivity {
             return;
         }
 
-        User user = sessionManager.getUserByCredentials(email, password);
-        if (user != null) {
-            sessionManager.saveUser(user);
-            Toast.makeText(this, "Добро пожаловать, " + user.getUsername() + "!", Toast.LENGTH_SHORT).show();
-            startActivity(new Intent(LoginActivity.this, MainActivity.class));
-            finish();
-        } else {
-            Toast.makeText(this, "Неверный email или пароль", Toast.LENGTH_SHORT).show();
+        try {
+            User user = sessionManager.getUserByCredentials(email, password);
+            if (user != null) {
+                sessionManager.saveUser(user);
+                Toast.makeText(this, "Добро пожаловать, " + user.getUsername() + "!", Toast.LENGTH_SHORT).show();
+                startActivity(new Intent(LoginActivity.this, MainActivity.class));
+                finish();
+            } else {
+                Toast.makeText(this, "Неверный email или пароль", Toast.LENGTH_SHORT).show();
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "Ошибка входа: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+            e.printStackTrace();
         }
     }
 }

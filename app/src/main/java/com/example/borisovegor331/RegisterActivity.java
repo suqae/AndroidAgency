@@ -74,9 +74,17 @@ public class RegisterActivity extends AppCompatActivity {
                 return;
             }
         }
-
         User newUser = new User(email, password, username, phone);
         sessionManager.saveUser(newUser);
+
+        // Проверяем, сохранился ли пользователь
+        User savedUser = sessionManager.getUserByCredentials(email, password);
+        if (savedUser != null) {
+            Toast.makeText(this, "Регистрация успешна!", Toast.LENGTH_LONG).show();
+            finish();
+        } else {
+            Toast.makeText(this, "Ошибка сохранения пользователя", Toast.LENGTH_SHORT).show();
+        }
 
         Toast.makeText(this, "Регистрация успешна! Теперь войдите в аккаунт.", Toast.LENGTH_LONG).show();
         finish();

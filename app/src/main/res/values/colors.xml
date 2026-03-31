@@ -1,6 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="primary_color">#2196F3</color>
-    <color name="primary_dark">#1976D2</color>
-    <color name="accent_color">#4CAF50</color>
+    <!-- Основные цвета -->
+    <color name="primary_red">#D32F2F</color>
+    <color name="primary_dark_red">#C62828</color>
+    <color name="primary_light_red">#EF5350</color>
+    <color name="accent_red">#F44336</color>
+
+    <!-- Дополнительные цвета -->
+    <color name="white">#FFFFFF</color>
+    <color name="black">#212121</color>
+    <color name="gray_light">#F5F5F5</color>
+    <color name="gray_medium">#E0E0E0</color>
+    <color name="gray_dark">#757575</color>
+
+    <!-- Для избранного -->
+    <color name="favorite_active">#F44336</color>
+    <color name="favorite_inactive">#BDBDBD</color>
 </resources>
