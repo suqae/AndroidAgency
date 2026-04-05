@@ -3,85 +3,128 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_margin="12dp"
+    android:layout_marginHorizontal="12dp"
+    android:layout_marginVertical="6dp"
     app:cardCornerRadius="16dp"
-    app:cardElevation="2dp"
-    app:cardBackgroundColor="@color/white">
+    app:cardElevation="3dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:padding="16dp">
+        android:padding="12dp">
 
-        <ImageView
-            android:id="@+id/propertyImage"
-            android:layout_width="90dp"
-            android:layout_height="90dp"
-            android:scaleType="centerCrop"
-            android:src="@drawable/ic_apartment"
-            android:background="@color/gray_medium"
-            app:cardCornerRadius="12dp"/>
+        <FrameLayout
+            android:layout_width="110dp"
+            android:layout_height="110dp">
+
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/propertyImage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scaleType="centerCrop"
+                android:src="@drawable/ic_apartment"
+                app:shapeAppearanceOverlay="@style/RoundedImageView" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_margin="6dp"
+                android:background="@drawable/bg_type_tag"
+                android:gravity="center"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="4dp">
+
+                <ImageView
+                    android:id="@+id/ivTypeIcon"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:src="@drawable/ic_apartment"
+                    app:tint="@color/brand_primary" />
+            </LinearLayout>
+        </FrameLayout>
 
         <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="match_parent"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:paddingStart="16dp"
-            android:paddingEnd="8dp">
+            android:paddingStart="14dp">
 
             <TextView
                 android:id="@+id/propertyTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Название объекта"
-                android:textSize="18sp"
-                android:textStyle="bold"
-                android:textColor="@color/black"
+                android:ellipsize="end"
                 android:maxLines="1"
-                android:ellipsize="end"/>
+                android:text="Заголовок"
+                android:textColor="@color/black"
+                android:textSize="17sp"
+                android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/propertyAddress"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Адрес"
-                android:textSize="13sp"
-                android:textColor="@color/gray_dark"
                 android:layout_marginTop="4dp"
-                android:maxLines="1"
-                android:ellipsize="end"/>
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:src="@drawable/ic_place"
+                    app:tint="@color/gray_dark" />
+
+                <TextView
+                    android:id="@+id/propertyAddress"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Адрес"
+                    android:textColor="@color/gray_dark"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="20dp" />
 
             <TextView
                 android:id="@+id/propertyPrice"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Цена"
+                android:textColor="@color/brand_primary"
                 android:textSize="18sp"
-                android:textStyle="bold"
-                android:textColor="@color/primary_red"
-                android:layout_marginTop="8dp"/>
-
+                android:textStyle="bold" />
         </LinearLayout>
 
-        <ImageView
-            android:id="@+id/favoriteButton"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:src="@drawable/ic_favorite_border"
-            android:padding="4dp"
-            android:layout_gravity="center_vertical"
-            android:background="?selectableItemBackgroundBorderless"/>
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:orientation="vertical">
 
-        <ImageView
-            android:id="@+id/arrowIcon"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:src="@drawable/ic_arrow_forward"
-            android:layout_gravity="center_vertical"
-            android:tint="@color/gray_dark"/>
+            <ImageView
+                android:id="@+id/favoriteButton"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:padding="8dp"
+                android:src="@drawable/ic_favorite_border"
+                app:tint="@color/favorite_active" />
 
+            <ImageView
+                android:id="@+id/btnDeleteItem"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginTop="8dp"
+                android:padding="10dp"
+                android:src="@drawable/ic_delete"
+                android:visibility="gone"
+                app:tint="@color/gray_dark" />
+        </LinearLayout>
     </LinearLayout>
-
 </androidx.cardview.widget.CardView>

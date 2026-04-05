@@ -1,26 +1,26 @@
 package com.example.borisovegor331;
 
 import androidx.appcompat.app.AppCompatActivity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
-import java.util.List;
 
 public class RegisterActivity extends AppCompatActivity {
 
     private EditText etUsername, etEmail, etPhone, etPassword, etConfirmPassword;
     private Button btnRegister;
     private TextView tvLogin;
-    private UserSessionManager sessionManager;
+    private FirebaseManager firebaseManager;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_register);
 
-        sessionManager = new UserSessionManager(this);
+        firebaseManager = FirebaseManager.getInstance();
 
         etUsername = findViewById(R.id.etUsername);
         etEmail = findViewById(R.id.etEmail);
@@ -57,8 +57,8 @@ public class RegisterActivity extends AppCompatActivity {
             etPassword.setError("Введите пароль");
             return;
         }
-        if (password.length() < 4) {
-            etPassword.setError("Пароль должен быть не менее 4 символов");
+        if (password.length() < 6) {
+            etPassword.setError("Пароль должен быть не менее 6 символов");
             return;
         }
         if (!password.equals(confirmPassword)) {
@@ -66,27 +66,24 @@ public class RegisterActivity extends AppCompatActivity {
             return;
         }
 
-        // Проверяем, не существует ли уже пользователь
-        List<User> users = sessionManager.getAllUsers();
-        for (User user : users) {
-            if (user.getEmail().equals(email)) {
-                Toast.makeText(this, "Пользователь с таким email уже существует", Toast.LENGTH_SHORT).show();
-                return;
+        firebaseManager.registerUser(email, password, username, phone, new FirebaseManager.FirebaseCallback<User>() {
+            @Override
+            public void onSuccess(User user) {
+                UserSessionManager sessionManager = new UserSessionManager(RegisterActivity.this);
+                sessionManager.saveUser(user);
+
+                Toast.makeText(RegisterActivity.this, "Регистрация успешна!", Toast.LENGTH_LONG).show();
+
+                Intent intent = new Intent(RegisterActivity.this, MainActivity.class);
+                intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                startActivity(intent);
+                finish();
             }
-        }
-        User newUser = new User(email, password, username, phone);
-        sessionManager.saveUser(newUser);
 
-        // Проверяем, сохранился ли пользователь
-        User savedUser = sessionManager.getUserByCredentials(email, password);
-        if (savedUser != null) {
-            Toast.makeText(this, "Регистрация успешна!", Toast.LENGTH_LONG).show();
-            finish();
-        } else {
-            Toast.makeText(this, "Ошибка сохранения пользователя", Toast.LENGTH_SHORT).show();
-        }
-
-        Toast.makeText(this, "Регистрация успешна! Теперь войдите в аккаунт.", Toast.LENGTH_LONG).show();
-        finish();
+            @Override
+            public void onError(String error) {
+                Toast.makeText(RegisterActivity.this, "Ошибка: " + error, Toast.LENGTH_SHORT).show();
+            }
+        });
     }
 }

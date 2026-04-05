@@ -41,14 +41,22 @@ The content is organized as follows:
 
 <directory_structure>
 .gitignore
+.repomixignore
 app/.gitignore
 app/build.gradle
+app/google-services.json
 app/proguard-rules.pro
+app/release/app-release.apk
+app/release/baselineProfiles/0/app-release.dm
+app/release/baselineProfiles/1/app-release.dm
+app/release/output-metadata.json
 app/src/androidTest/java/com/example/borisovegor331/ExampleInstrumentedTest.java
 app/src/main/AndroidManifest.xml
 app/src/main/java/com/example/borisovegor331/AddPropertyActivity.java
 app/src/main/java/com/example/borisovegor331/EditProfileActivity.java
+app/src/main/java/com/example/borisovegor331/FirebaseManager.java
 app/src/main/java/com/example/borisovegor331/LoginActivity.java
+app/src/main/java/com/example/borisovegor331/LoginRequest.java
 app/src/main/java/com/example/borisovegor331/MainActivity.java
 app/src/main/java/com/example/borisovegor331/ProfileActivity.java
 app/src/main/java/com/example/borisovegor331/Property.java
@@ -59,7 +67,10 @@ app/src/main/java/com/example/borisovegor331/User.java
 app/src/main/java/com/example/borisovegor331/UserSessionManager.java
 app/src/main/res/drawable/ic_apartment.xml
 app/src/main/res/drawable/ic_arrow_forward.xml
+app/src/main/res/drawable/ic_delete.xml
 app/src/main/res/drawable/ic_favorite_border.xml
+app/src/main/res/drawable/ic_favorite_filled.xml
+app/src/main/res/drawable/ic_house_large.xml
 app/src/main/res/drawable/ic_house.xml
 app/src/main/res/drawable/ic_launcher_background.xml
 app/src/main/res/drawable/ic_launcher_foreground.xml
@@ -94,17 +105,455 @@ app/src/main/res/xml/backup_rules.xml
 app/src/main/res/xml/data_extraction_rules.xml
 app/src/test/java/com/example/borisovegor331/ExampleUnitTest.java
 build.gradle
+cmd.txt
 gradle.properties
 gradle/libs.versions.toml
 gradle/wrapper/gradle-wrapper.jar
 gradle/wrapper/gradle-wrapper.properties
 gradlew
 gradlew.bat
+repomix.config.json
 settings.gradle
 </directory_structure>
 
 <files>
 This section contains the contents of the repository's files.
+
+<file path=".repomixignore">
+# Add patterns to ignore here, one per line
+# Example:
+# *.log
+# tmp/
+</file>
+
+<file path="app/google-services.json">
+{
+  "project_info": {
+    "project_number": "793897995004",
+    "project_id": "realestateapp-ecbd4",
+    "storage_bucket": "realestateapp-ecbd4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:793897995004:android:eb97c4c56a83475694e579",
+        "android_client_info": {
+          "package_name": "com.example.borisovegor331"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAXRSViU_5-EcSWmbNunX56y7cuodzDORw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
+</file>
+
+<file path="app/src/main/java/com/example/borisovegor331/FirebaseManager.java">
+package com.example.borisovegor331;
+
+import android.net.Uri;
+import android.util.Log;
+import com.google.android.gms.tasks.OnCompleteListener;
+import com.google.android.gms.tasks.OnFailureListener;
+import com.google.android.gms.tasks.OnSuccessListener;
+import com.google.android.gms.tasks.Task;
+import com.google.firebase.auth.AuthResult;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.QueryDocumentSnapshot;
+import com.google.firebase.firestore.QuerySnapshot;
+import com.google.firebase.storage.FirebaseStorage;
+import com.google.firebase.storage.StorageReference;
+import com.google.firebase.storage.UploadTask;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+public class FirebaseManager {
+    private static FirebaseManager instance;
+    private FirebaseAuth auth;
+    private FirebaseFirestore db;
+    private FirebaseStorage storage;
+
+    private FirebaseManager() {
+        auth = FirebaseAuth.getInstance();
+        db = FirebaseFirestore.getInstance();
+        storage = FirebaseStorage.getInstance();
+    }
+
+    public static synchronized FirebaseManager getInstance() {
+        if (instance == null) {
+            instance = new FirebaseManager();
+        }
+        return instance;
+    }
+
+    // ============ АВТОРИЗАЦИЯ ============
+
+    public void registerUser(String email, String password, String username, String phone,
+                             FirebaseCallback<User> callback) {
+        auth.createUserWithEmailAndPassword(email, password)
+                .addOnCompleteListener(task -> {
+                    if (task.isSuccessful()) {
+                        FirebaseUser firebaseUser = auth.getCurrentUser();
+                        String userId = firebaseUser.getUid();
+
+                        // Создаем пользователя в Firestore
+                        Map<String, Object> userMap = new HashMap<>();
+                        userMap.put("userId", userId);
+                        userMap.put("email", email);
+                        userMap.put("username", username);
+                        userMap.put("phone", phone);
+
+                        db.collection("users").document(userId)
+                                .set(userMap)
+                                .addOnSuccessListener(aVoid -> {
+                                    User user = new User();
+                                    user.setId(userId);
+                                    user.setEmail(email);
+                                    user.setUsername(username);
+                                    user.setPhone(phone);
+                                    callback.onSuccess(user);
+                                })
+                                .addOnFailureListener(e -> callback.onError(e.getMessage()));
+                    } else {
+                        callback.onError(task.getException().getMessage());
+                    }
+                });
+    }
+
+    public void loginUser(String email, String password, FirebaseCallback<User> callback) {
+        auth.signInWithEmailAndPassword(email, password)
+                .addOnCompleteListener(task -> {
+                    if (task.isSuccessful()) {
+                        String userId = auth.getCurrentUser().getUid();
+                        db.collection("users").document(userId).get()
+                                .addOnSuccessListener(documentSnapshot -> {
+                                    if (documentSnapshot.exists()) {
+                                        User user = new User();
+                                        user.setId(documentSnapshot.getString("userId"));
+                                        user.setEmail(documentSnapshot.getString("email"));
+                                        user.setUsername(documentSnapshot.getString("username"));
+                                        user.setPhone(documentSnapshot.getString("phone"));
+                                        callback.onSuccess(user);
+                                    } else {
+                                        callback.onError("Пользователь не найден");
+                                    }
+                                })
+                                .addOnFailureListener(e -> callback.onError(e.getMessage()));
+                    } else {
+                        callback.onError(task.getException().getMessage());
+                    }
+                });
+    }
+
+    public void logout() {
+        auth.signOut();
+    }
+
+    public boolean isLoggedIn() {
+        return auth.getCurrentUser() != null;
+    }
+
+    public String getCurrentUserId() {
+        return auth.getCurrentUser() != null ? auth.getCurrentUser().getUid() : null;
+    }
+
+    // ============ ОБЪЯВЛЕНИЯ ============
+
+    public void addProperty(Property property, Uri imageUri, FirebaseCallback<Property> callback) {
+        String propertyId = db.collection("properties").document().getId();
+        property.setId(propertyId);
+
+        // Загружаем изображение
+        if (imageUri != null) {
+            StorageReference ref = storage.getReference().child("property_images/" + propertyId + ".jpg");
+            ref.putFile(imageUri)
+                    .addOnSuccessListener(taskSnapshot -> {
+                        ref.getDownloadUrl().addOnSuccessListener(uri -> {
+                            property.setImagePath(uri.toString());
+                            savePropertyToFirestore(property, callback);
+                        });
+                    })
+                    .addOnFailureListener(e -> callback.onError(e.getMessage()));
+        } else {
+            savePropertyToFirestore(property, callback);
+        }
+    }
+
+    private void savePropertyToFirestore(Property property, FirebaseCallback<Property> callback) {
+        Map<String, Object> propertyMap = new HashMap<>();
+        propertyMap.put("id", property.getId());
+        propertyMap.put("title", property.getTitle());
+        propertyMap.put("address", property.getAddress());
+        propertyMap.put("price", property.getPrice());
+        propertyMap.put("description", property.getDescription());
+        propertyMap.put("imagePath", property.getImagePath());
+        propertyMap.put("ownerEmail", property.getOwnerEmail());
+        propertyMap.put("ownerName", property.getOwnerName());
+        propertyMap.put("ownerId", getCurrentUserId());
+        propertyMap.put("timestamp", System.currentTimeMillis());
+
+        db.collection("properties").document(property.getId())
+                .set(propertyMap)
+                .addOnSuccessListener(aVoid -> callback.onSuccess(property))
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
+    }
+
+    public void getAllProperties(FirebaseCallback<List<Property>> callback) {
+        db.collection("properties")
+                .orderBy("timestamp", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                .get()
+                .addOnSuccessListener(queryDocumentSnapshots -> {
+                    List<Property> properties = new ArrayList<>();
+                    for (QueryDocumentSnapshot doc : queryDocumentSnapshots) {
+                        Property property = new Property();
+                        property.setId(doc.getString("id"));
+                        property.setTitle(doc.getString("title"));
+                        property.setAddress(doc.getString("address"));
+                        property.setPrice(doc.getString("price"));
+                        property.setDescription(doc.getString("description"));
+                        property.setImagePath(doc.getString("imagePath"));
+                        property.setOwnerEmail(doc.getString("ownerEmail"));
+                        property.setOwnerName(doc.getString("ownerName"));
+                        properties.add(property);
+                    }
+                    callback.onSuccess(properties);
+                })
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
+    }
+
+    public void deleteProperty(String propertyId, FirebaseCallback<Boolean> callback) {
+        db.collection("properties").document(propertyId)
+                .delete()
+                .addOnSuccessListener(aVoid -> {
+                    // Удаляем из избранного у всех пользователей
+                    db.collection("users").get()
+                            .addOnSuccessListener(snapshots -> {
+                                for (QueryDocumentSnapshot doc : snapshots) {
+                                    db.collection("users").document(doc.getId())
+                                            .collection("favorites").document(propertyId).delete();
+                                }
+                                callback.onSuccess(true);
+                            });
+                })
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
+    }
+
+    // ============ ИЗБРАННОЕ ============
+
+    public void addToFavorites(String propertyId, FirebaseCallback<Boolean> callback) {
+        String userId = getCurrentUserId();
+        if (userId == null) {
+            callback.onError("Пользователь не авторизован");
+            return;
+        }
+
+        Map<String, Object> favorite = new HashMap<>();
+        favorite.put("propertyId", propertyId);
+        favorite.put("timestamp", System.currentTimeMillis());
+
+        db.collection("users").document(userId)
+                .collection("favorites").document(propertyId)
+                .set(favorite)
+                .addOnSuccessListener(aVoid -> callback.onSuccess(true))
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
+    }
+
+    public void removeFromFavorites(String propertyId, FirebaseCallback<Boolean> callback) {
+        String userId = getCurrentUserId();
+        if (userId == null) {
+            callback.onError("Пользователь не авторизован");
+            return;
+        }
+
+        db.collection("users").document(userId)
+                .collection("favorites").document(propertyId)
+                .delete()
+                .addOnSuccessListener(aVoid -> callback.onSuccess(true))
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
+    }
+
+    public void getUserFavorites(FirebaseCallback<List<Property>> callback) {
+        String userId = getCurrentUserId();
+        if (userId == null) {
+            callback.onError("Пользователь не авторизован");
+            return;
+        }
+
+        db.collection("users").document(userId)
+                .collection("favorites").get()
+                .addOnSuccessListener(favoritesSnapshot -> {
+                    List<Property> favorites = new ArrayList<>();
+                    if (favoritesSnapshot.isEmpty()) {
+                        callback.onSuccess(favorites);
+                        return;
+                    }
+
+                    for (QueryDocumentSnapshot favDoc : favoritesSnapshot) {
+                        String propertyId = favDoc.getString("propertyId");
+                        db.collection("properties").document(propertyId).get()
+                                .addOnSuccessListener(propDoc -> {
+                                    if (propDoc.exists()) {
+                                        Property property = new Property();
+                                        property.setId(propDoc.getString("id"));
+                                        property.setTitle(propDoc.getString("title"));
+                                        property.setAddress(propDoc.getString("address"));
+                                        property.setPrice(propDoc.getString("price"));
+                                        property.setDescription(propDoc.getString("description"));
+                                        property.setImagePath(propDoc.getString("imagePath"));
+                                        property.setOwnerEmail(propDoc.getString("ownerEmail"));
+                                        property.setOwnerName(propDoc.getString("ownerName"));
+                                        favorites.add(property);
+                                    }
+
+                                    if (favorites.size() == favoritesSnapshot.size()) {
+                                        callback.onSuccess(favorites);
+                                    }
+                                });
+                    }
+                })
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
+    }
+
+    public void isFavorite(String propertyId, FirebaseCallback<Boolean> callback) {
+        String userId = getCurrentUserId();
+        if (userId == null) {
+            callback.onSuccess(false);
+            return;
+        }
+
+        db.collection("users").document(userId)
+                .collection("favorites").document(propertyId)
+                .get()
+                .addOnSuccessListener(documentSnapshot -> callback.onSuccess(documentSnapshot.exists()))
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
+    }
+
+    // ============ ПОЛЬЗОВАТЕЛИ ============
+
+    public void getUserProperties(FirebaseCallback<List<Property>> callback) {
+        String userId = getCurrentUserId();
+        db.collection("properties")
+                .whereEqualTo("ownerId", userId)
+                .get()
+                .addOnSuccessListener(queryDocumentSnapshots -> {
+                    List<Property> properties = new ArrayList<>();
+                    for (QueryDocumentSnapshot doc : queryDocumentSnapshots) {
+                        Property property = new Property();
+                        property.setId(doc.getString("id"));
+                        property.setTitle(doc.getString("title"));
+                        property.setAddress(doc.getString("address"));
+                        property.setPrice(doc.getString("price"));
+                        property.setDescription(doc.getString("description"));
+                        property.setImagePath(doc.getString("imagePath"));
+                        property.setOwnerEmail(doc.getString("ownerEmail"));
+                        property.setOwnerName(doc.getString("ownerName"));
+                        properties.add(property);
+                    }
+                    callback.onSuccess(properties);
+                })
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
+    }
+
+    public void updateUser(String username, String phone, FirebaseCallback<Boolean> callback) {
+        String userId = getCurrentUserId();
+        Map<String, Object> updates = new HashMap<>();
+        updates.put("username", username);
+        updates.put("phone", phone);
+
+        db.collection("users").document(userId)
+                .update(updates)
+                .addOnSuccessListener(aVoid -> callback.onSuccess(true))
+                .addOnFailureListener(e -> callback.onError(e.getMessage()));
+    }
+
+    // ============ ИНТЕРФЕЙС ============
+
+    public interface FirebaseCallback<T> {
+        void onSuccess(T result);
+        void onError(String error);
+    }
+}
+</file>
+
+<file path="app/src/main/java/com/example/borisovegor331/LoginRequest.java">
+package com.example.borisovegor331;
+
+public class LoginRequest {
+    private String email;
+    private String password;
+
+    public LoginRequest(String email, String password) {
+        this.email = email;
+        this.password = password;
+    }
+
+    public String getEmail() { return email; }
+    public String getPassword() { return password; }
+}
+</file>
+
+<file path="repomix.config.json">
+{
+  "$schema": "https://repomix.com/schemas/latest/schema.json",
+  "input": {
+    "maxFileSize": 52428800
+  },
+  "output": {
+    "filePath": "repomix-output.xml",
+    "style": "xml",
+    "parsableStyle": false,
+    "fileSummary": true,
+    "directoryStructure": true,
+    "files": true,
+    "removeComments": false,
+    "removeEmptyLines": false,
+    "compress": false,
+    "topFilesLength": 5,
+    "showLineNumbers": false,
+    "truncateBase64": false,
+    "copyToClipboard": false,
+    "includeFullDirectoryStructure": false,
+    "tokenCountTree": false,
+    "git": {
+      "sortByChanges": true,
+      "sortByChangesMaxCommits": 100,
+      "includeDiffs": false,
+      "includeLogs": false,
+      "includeLogsCount": 50
+    }
+  },
+  "include": [],
+  "ignore": {
+    "useGitignore": true,
+    "useDotIgnore": true,
+    "useDefaultPatterns": true,
+    "customPatterns": []
+  },
+  "security": {
+    "enableSecurityCheck": true
+  },
+  "tokenCount": {
+    "encoding": "o200k_base"
+  }
+}
+</file>
 
 <file path=".gitignore">
 *.iml
@@ -155,21 +604,36 @@ android {
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
-                targetCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
     }
 }
 
 dependencies {
-    implementation 'com.google.code.gson:gson:2.10.1'
     implementation 'androidx.appcompat:appcompat:1.6.1'
-    implementation 'com.google.android.material:material:1.9.0'  // Убедитесь, что эта зависимость есть
+    implementation 'com.google.android.material:material:1.9.0'
     implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
     implementation 'androidx.recyclerview:recyclerview:1.3.0'
     implementation 'androidx.cardview:cardview:1.0.0'
+
+    // Firebase
+    implementation platform('com.google.firebase:firebase-bom:32.7.0')
+    implementation 'com.google.firebase:firebase-firestore'
+    implementation 'com.google.firebase:firebase-auth'
+    implementation 'com.google.firebase:firebase-storage'
+
+    // Glide для загрузки изображений
+    implementation 'com.github.bumptech.glide:glide:4.16.0'
+
+    // Gson (еще нужен)
+    implementation 'com.google.code.gson:gson:2.10.1'
+
     testImplementation 'junit:junit:4.13.2'
     androidTestImplementation 'androidx.test.ext:junit:1.1.5'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.5.1'
 }
+
+// ЭТА СТРОКА ДОЛЖНА БЫТЬ В САМОМ КОНЦЕ ФАЙЛА!
+apply plugin: 'com.google.gms.google-services'
 </file>
 
 <file path="app/proguard-rules.pro">
@@ -194,6 +658,46 @@ dependencies {
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+</file>
+
+<file path="app/release/output-metadata.json">
+{
+  "version": 3,
+  "artifactType": {
+    "type": "APK",
+    "kind": "Directory"
+  },
+  "applicationId": "com.example.borisovegor331",
+  "variantName": "release",
+  "elements": [
+    {
+      "type": "SINGLE",
+      "filters": [],
+      "attributes": [],
+      "versionCode": 1,
+      "versionName": "1.0",
+      "outputFile": "app-release.apk"
+    }
+  ],
+  "elementType": "File",
+  "baselineProfiles": [
+    {
+      "minApi": 28,
+      "maxApi": 30,
+      "baselineProfiles": [
+        "baselineProfiles/1/app-release.dm"
+      ]
+    },
+    {
+      "minApi": 31,
+      "maxApi": 2147483647,
+      "baselineProfiles": [
+        "baselineProfiles/0/app-release.dm"
+      ]
+    }
+  ],
+  "minSdkVersionForDexing": 24
+}
 </file>
 
 <file path="app/src/androidTest/java/com/example/borisovegor331/ExampleInstrumentedTest.java">
@@ -233,16 +737,16 @@ public class ExampleInstrumentedTest {
     <!-- Разрешения для работы с изображениями -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:allowBackup="true"
-        android:dataExtractionRules="@xml/data_extraction_rules"
-        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="Агентство недвижимости"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Borisovegor331"
+        android:usesCleartextTraffic="true"
         tools:targetApi="31">
 
         <!-- Главная активность - вход в приложение -->
@@ -298,109 +802,6 @@ public class ExampleInstrumentedTest {
     </application>
 
 </manifest>
-</file>
-
-<file path="app/src/main/java/com/example/borisovegor331/AddPropertyActivity.java">
-package com.example.borisovegor331;
-
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
-import androidx.appcompat.app.AppCompatActivity;
-import android.content.ContentResolver;
-import android.content.Intent;
-import android.net.Uri;
-import android.os.Bundle;
-import android.provider.MediaStore;
-import android.webkit.MimeTypeMap;
-import android.widget.Button;
-import android.widget.EditText;
-import android.widget.ImageView;
-import android.widget.Toast;
-
-public class AddPropertyActivity extends AppCompatActivity {
-
-    private EditText etTitle, etAddress, etPrice, etDescription;
-    private ImageView ivPropertyImage;
-    private Button btnSelectImage, btnSave, btnCancel;
-    private Uri selectedImageUri;
-
-    private final ActivityResultLauncher<Intent> imagePickerLauncher = registerForActivityResult(
-            new ActivityResultContracts.StartActivityForResult(),
-            result -> {
-                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                    selectedImageUri = result.getData().getData();
-                    ivPropertyImage.setImageURI(selectedImageUri);
-                }
-            }
-    );
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_add_property);
-
-        etTitle = findViewById(R.id.etTitle);
-        etAddress = findViewById(R.id.etAddress);
-        etPrice = findViewById(R.id.etPrice);
-        etDescription = findViewById(R.id.etDescription);
-        ivPropertyImage = findViewById(R.id.ivPropertyImage);
-        btnSelectImage = findViewById(R.id.btnSelectImage);
-        btnSave = findViewById(R.id.btnSave);
-        btnCancel = findViewById(R.id.btnCancel);
-
-        btnSelectImage.setOnClickListener(v -> openImageChooser());
-        btnSave.setOnClickListener(v -> saveProperty());
-        btnCancel.setOnClickListener(v -> finish());
-    }
-
-    private void openImageChooser() {
-        Intent intent = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
-        intent.setType("image/*");
-        imagePickerLauncher.launch(intent);
-    }
-
-    private void saveProperty() {
-        String title = etTitle.getText().toString().trim();
-        String address = etAddress.getText().toString().trim();
-        String price = etPrice.getText().toString().trim();
-        String description = etDescription.getText().toString().trim();
-
-        if (title.isEmpty()) {
-            etTitle.setError("Введите название");
-            return;
-        }
-        if (address.isEmpty()) {
-            etAddress.setError("Введите адрес");
-            return;
-        }
-        if (price.isEmpty()) {
-            etPrice.setError("Введите цену");
-            return;
-        }
-        if (description.isEmpty()) {
-            etDescription.setError("Введите описание");
-            return;
-        }
-
-        Property newProperty;
-
-        // Если выбрано изображение, сохраняем URI как строку
-        if (selectedImageUri != null) {
-            String uriString = selectedImageUri.toString();
-            newProperty = new Property(title, address, price, description, uriString);
-        } else {
-            // Используем изображение по умолчанию
-            newProperty = new Property(title, address, price, description, R.drawable.ic_apartment);
-        }
-
-        Intent resultIntent = new Intent();
-        resultIntent.putExtra("new_property", newProperty);
-        setResult(RESULT_OK, resultIntent);
-
-        Toast.makeText(this, "Объект добавлен!", Toast.LENGTH_SHORT).show();
-        finish();
-    }
-}
 </file>
 
 <file path="app/src/main/java/com/example/borisovegor331/EditProfileActivity.java">
@@ -474,788 +875,6 @@ public class EditProfileActivity extends AppCompatActivity {
 }
 </file>
 
-<file path="app/src/main/java/com/example/borisovegor331/LoginActivity.java">
-package com.example.borisovegor331;
-
-import androidx.appcompat.app.AppCompatActivity;
-import android.content.Intent;
-import android.os.Bundle;
-import android.view.View;
-import android.widget.Button;
-import android.widget.EditText;
-import android.widget.TextView;
-import android.widget.Toast;
-
-public class LoginActivity extends AppCompatActivity {
-
-    private EditText etEmail, etPassword;
-    private Button btnLogin;
-    private TextView tvRegister;
-    private UserSessionManager sessionManager;
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_login);
-
-        sessionManager = new UserSessionManager(this);
-
-        // Проверяем, не авторизован ли пользователь уже
-        if (sessionManager.isLoggedIn()) {
-            startActivity(new Intent(LoginActivity.this, MainActivity.class));
-            finish();
-        }
-
-        etEmail = findViewById(R.id.etEmail);
-        etPassword = findViewById(R.id.etPassword);
-        btnLogin = findViewById(R.id.btnLogin);
-        tvRegister = findViewById(R.id.tvRegister);
-
-        btnLogin.setOnClickListener(v -> login());
-        tvRegister.setOnClickListener(v -> {
-            startActivity(new Intent(LoginActivity.this, RegisterActivity.class));
-        });
-    }
-
-    private void login() {
-        String email = etEmail.getText().toString().trim();
-        String password = etPassword.getText().toString().trim();
-
-        if (email.isEmpty()) {
-            etEmail.setError("Введите email");
-            return;
-        }
-        if (password.isEmpty()) {
-            etPassword.setError("Введите пароль");
-            return;
-        }
-
-        User user = sessionManager.getUserByCredentials(email, password);
-        if (user != null) {
-            sessionManager.saveUser(user);
-            Toast.makeText(this, "Добро пожаловать, " + user.getUsername() + "!", Toast.LENGTH_SHORT).show();
-            startActivity(new Intent(LoginActivity.this, MainActivity.class));
-            finish();
-        } else {
-            Toast.makeText(this, "Неверный email или пароль", Toast.LENGTH_SHORT).show();
-        }
-    }
-}
-</file>
-
-<file path="app/src/main/java/com/example/borisovegor331/MainActivity.java">
-package com.example.borisovegor331;
-
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
-import androidx.appcompat.app.AppCompatActivity;
-import androidx.appcompat.widget.Toolbar;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
-
-import android.content.Intent;
-import android.os.Bundle;
-import android.view.View;
-import android.widget.Button;
-import android.widget.ImageView;
-import android.widget.Toast;
-
-import java.util.ArrayList;
-import java.util.List;
-
-public class MainActivity extends AppCompatActivity {
-
-    private RecyclerView recyclerView;
-    private PropertyAdapter adapter;
-    private List<Property> propertyList;
-    private UserSessionManager sessionManager;
-    private User currentUser;
-
-    private final ActivityResultLauncher<Intent> addPropertyLauncher = registerForActivityResult(
-            new ActivityResultContracts.StartActivityForResult(),
-            result -> {
-                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                    Property newProperty = (Property) result.getData().getSerializableExtra("new_property");
-                    if (newProperty != null) {
-                        propertyList.add(newProperty);
-                        adapter.notifyItemInserted(propertyList.size() - 1);
-                        recyclerView.smoothScrollToPosition(propertyList.size() - 1);
-
-                        if (currentUser != null) {
-                            currentUser.addProperty(newProperty);
-                            sessionManager.updateCurrentUser(currentUser);
-                            Toast.makeText(this, "Объявление добавлено в ваш профиль", Toast.LENGTH_SHORT).show();
-                        }
-                    }
-                }
-            }
-    );
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_main);
-
-        sessionManager = new UserSessionManager(this);
-        currentUser = sessionManager.getCurrentUser();
-
-        // Настройка Toolbar
-        Toolbar toolbar = findViewById(R.id.toolbar);
-        setSupportActionBar(toolbar);
-
-        // Настройка кнопок в Toolbar
-        ImageView ivFavorites = findViewById(R.id.ivFavorites);
-        ImageView ivProfile = findViewById(R.id.ivProfile);
-
-        ivFavorites.setOnClickListener(v -> {
-            if (sessionManager.isLoggedIn()) {
-                Intent intent = new Intent(MainActivity.this, ProfileActivity.class);
-                intent.putExtra("openFavorites", true);
-                startActivity(intent);
-            } else {
-                Toast.makeText(this, "Войдите в аккаунт", Toast.LENGTH_SHORT).show();
-                startActivity(new Intent(this, LoginActivity.class));
-            }
-        });
-
-        ivProfile.setOnClickListener(v -> {
-            if (sessionManager.isLoggedIn()) {
-                startActivity(new Intent(MainActivity.this, ProfileActivity.class));
-            } else {
-                Toast.makeText(this, "Войдите в аккаунт", Toast.LENGTH_SHORT).show();
-                startActivity(new Intent(this, LoginActivity.class));
-            }
-        });
-
-        recyclerView = findViewById(R.id.recyclerView);
-        recyclerView.setLayoutManager(new LinearLayoutManager(this));
-
-        propertyList = new ArrayList<>();
-
-        if (currentUser != null && !currentUser.getMyProperties().isEmpty()) {
-            propertyList.addAll(currentUser.getMyProperties());
-        } else {
-            propertyList.add(new Property("Квартира в центре", "Москва, ул. Тверская, 15", "12 000 000 ₽", "3 комнаты, 75 м², евроремонт, мебель", R.drawable.ic_apartment));
-            propertyList.add(new Property("Дом у озера", "Московская обл., Истра", "25 000 000 ₽", "5 комнат, 200 м², участок 10 соток, гараж", R.drawable.ic_house));
-            propertyList.add(new Property("Студия в новостройке", "Москва, Ходынский бульвар, 5", "8 500 000 ₽", "студия, 32 м², отделка, 1 этаж", R.drawable.ic_apartment));
-            propertyList.add(new Property("Таунхаус", "Красногорск, Павшинская пойма", "15 500 000 ₽", "4 комнаты, 120 м², терраса", R.drawable.ic_house));
-            propertyList.add(new Property("Офисное помещение", "Москва, ММДЦ 'Москва-Сити'", "45 000 000 ₽", "150 м², открытая планировка, ремонт", R.drawable.ic_office));
-        }
-
-        adapter = new PropertyAdapter(propertyList, new PropertyAdapter.OnItemClickListener() {
-            @Override
-            public void onItemClick(Property property) {
-                Intent intent = new Intent(MainActivity.this, PropertyDetailActivity.class);
-                intent.putExtra("property", property);
-                startActivity(intent);
-            }
-        });
-
-        recyclerView.setAdapter(adapter);
-
-        Button btnAddProperty = findViewById(R.id.btnAddProperty);
-        btnAddProperty.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (sessionManager.isLoggedIn()) {
-                    Intent intent = new Intent(MainActivity.this, AddPropertyActivity.class);
-                    addPropertyLauncher.launch(intent);
-                } else {
-                    Toast.makeText(MainActivity.this, "Для добавления объявления необходимо войти в аккаунт", Toast.LENGTH_LONG).show();
-                    startActivity(new Intent(MainActivity.this, LoginActivity.class));
-                }
-            }
-        });
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        currentUser = sessionManager.getCurrentUser();
-        if (currentUser != null && !currentUser.getMyProperties().isEmpty()) {
-            propertyList.clear();
-            propertyList.addAll(currentUser.getMyProperties());
-            adapter.notifyDataSetChanged();
-        }
-    }
-}
-</file>
-
-<file path="app/src/main/java/com/example/borisovegor331/ProfileActivity.java">
-package com.example.borisovegor331;
-
-import androidx.appcompat.app.AppCompatActivity;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
-import android.content.Intent;
-import android.os.Bundle;
-import android.view.View;
-import android.widget.Button;
-import android.widget.TextView;
-import android.widget.Toast;
-
-public class ProfileActivity extends AppCompatActivity {
-
-    private TextView tvUsername, tvEmail, tvPhone;
-    private RecyclerView rvMyProperties, rvFavorites;
-    private Button btnEditProfile, btnLogout;
-    private UserSessionManager sessionManager;
-    private User currentUser;
-    private PropertyAdapter myPropertiesAdapter, favoritesAdapter;
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_profile);
-
-        sessionManager = new UserSessionManager(this);
-        currentUser = sessionManager.getCurrentUser();
-
-        if (currentUser == null) {
-            startActivity(new Intent(this, LoginActivity.class));
-            finish();
-            return;
-        }
-
-        tvUsername = findViewById(R.id.tvUsername);
-        tvEmail = findViewById(R.id.tvEmail);
-        tvPhone = findViewById(R.id.tvPhone);
-        rvMyProperties = findViewById(R.id.rvMyProperties);
-        rvFavorites = findViewById(R.id.rvFavorites);
-        btnEditProfile = findViewById(R.id.btnEditProfile);
-        btnLogout = findViewById(R.id.btnLogout);
-
-        // Заполнение информации о пользователе
-        tvUsername.setText(currentUser.getUsername());
-        tvEmail.setText(currentUser.getEmail());
-        tvPhone.setText(currentUser.getPhone());
-
-        // Настройка RecyclerView для моих объявлений
-        rvMyProperties.setLayoutManager(new LinearLayoutManager(this));
-        myPropertiesAdapter = new PropertyAdapter(currentUser.getMyProperties(), property -> {
-            Intent intent = new Intent(ProfileActivity.this, PropertyDetailActivity.class);
-            intent.putExtra("property", property);
-            intent.putExtra("isMyProperty", true);
-            startActivity(intent);
-        });
-        rvMyProperties.setAdapter(myPropertiesAdapter);
-
-        // Настройка RecyclerView для избранного
-        rvFavorites.setLayoutManager(new LinearLayoutManager(this));
-        favoritesAdapter = new PropertyAdapter(currentUser.getFavorites(), property -> {
-            Intent intent = new Intent(ProfileActivity.this, PropertyDetailActivity.class);
-            intent.putExtra("property", property);
-            startActivity(intent);
-        });
-        rvFavorites.setAdapter(favoritesAdapter);
-
-        btnEditProfile.setOnClickListener(v -> {
-            Intent intent = new Intent(ProfileActivity.this, EditProfileActivity.class);
-            startActivityForResult(intent, 1);
-        });
-
-        btnLogout.setOnClickListener(v -> {
-            sessionManager.logout();
-            Toast.makeText(this, "Вы вышли из аккаунта", Toast.LENGTH_SHORT).show();
-            startActivity(new Intent(ProfileActivity.this, LoginActivity.class));
-            finish();
-        });
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        refreshData();
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == 1 && resultCode == RESULT_OK) {
-            refreshData();
-        }
-    }
-
-    private void refreshData() {
-        currentUser = sessionManager.getCurrentUser();
-        if (currentUser != null) {
-            tvUsername.setText(currentUser.getUsername());
-            tvEmail.setText(currentUser.getEmail());
-            tvPhone.setText(currentUser.getPhone());
-            myPropertiesAdapter.notifyDataSetChanged();
-            favoritesAdapter.notifyDataSetChanged();
-        }
-    }
-}
-</file>
-
-<file path="app/src/main/java/com/example/borisovegor331/Property.java">
-package com.example.borisovegor331;
-
-import java.io.Serializable;
-
-public class Property implements Serializable {
-    private String title;
-    private String address;
-    private String price;
-    private String description;
-    private int imageResource;
-    private String imageUri;
-
-    // Конструктор с ресурсом изображения
-    public Property(String title, String address, String price, String description, int imageResource) {
-        this.title = title;
-        this.address = address;
-        this.price = price;
-        this.description = description;
-        this.imageResource = imageResource;
-        this.imageUri = null;
-    }
-
-    // Конструктор с URI изображения
-    public Property(String title, String address, String price, String description, String imageUri) {
-        this.title = title;
-        this.address = address;
-        this.price = price;
-        this.description = description;
-        this.imageUri = imageUri;
-        this.imageResource = R.drawable.ic_apartment;
-    }
-
-    public String getTitle() { return title; }
-    public String getAddress() { return address; }
-    public String getPrice() { return price; }
-    public String getDescription() { return description; }
-    public int getImageResource() { return imageResource; }
-    public String getImageUri() { return imageUri; }
-}
-</file>
-
-<file path="app/src/main/java/com/example/borisovegor331/PropertyAdapter.java">
-package com.example.borisovegor331;
-
-import android.net.Uri;
-import android.view.LayoutInflater;
-import android.view.View;
-import android.view.ViewGroup;
-import android.widget.ImageView;
-import android.widget.TextView;
-import androidx.annotation.NonNull;
-import androidx.recyclerview.widget.RecyclerView;
-import java.util.List;
-
-public class PropertyAdapter extends RecyclerView.Adapter<PropertyAdapter.PropertyViewHolder> {
-
-    private List<Property> propertyList;
-    private OnItemClickListener listener;
-    private boolean showFavoriteButton = false;
-
-    public interface OnItemClickListener {
-        void onItemClick(Property property);
-    }
-
-    public PropertyAdapter(List<Property> propertyList, OnItemClickListener listener) {
-        this.propertyList = propertyList;
-        this.listener = listener;
-    }
-
-    public PropertyAdapter(List<Property> propertyList, OnItemClickListener listener, boolean showFavoriteButton) {
-        this.propertyList = propertyList;
-        this.listener = listener;
-        this.showFavoriteButton = showFavoriteButton;
-    }
-
-    @NonNull
-    @Override
-    public PropertyViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        View view = LayoutInflater.from(parent.getContext())
-                .inflate(R.layout.item_property, parent, false);
-        return new PropertyViewHolder(view);
-    }
-
-    @Override
-    public void onBindViewHolder(@NonNull PropertyViewHolder holder, int position) {
-        Property property = propertyList.get(position);
-
-        if (property.getImageUri() != null && !property.getImageUri().isEmpty()) {
-            try {
-                Uri imageUri = Uri.parse(property.getImageUri());
-                holder.imageView.setImageURI(imageUri);
-            } catch (Exception e) {
-                holder.imageView.setImageResource(property.getImageResource());
-            }
-        } else {
-            holder.imageView.setImageResource(property.getImageResource());
-        }
-
-        holder.titleView.setText(property.getTitle());
-        holder.addressView.setText(property.getAddress());
-        holder.priceView.setText(property.getPrice());
-
-        if (showFavoriteButton) {
-            holder.favoriteButton.setVisibility(View.VISIBLE);
-            holder.favoriteButton.setOnClickListener(v -> {
-                if (listener != null) {
-                    listener.onItemClick(property);
-                }
-            });
-        } else {
-            holder.favoriteButton.setVisibility(View.GONE);
-        }
-
-        holder.itemView.setOnClickListener(v -> listener.onItemClick(property));
-    }
-
-    @Override
-    public int getItemCount() {
-        return propertyList.size();
-    }
-
-    public static class PropertyViewHolder extends RecyclerView.ViewHolder {
-        ImageView imageView;
-        TextView titleView;
-        TextView addressView;
-        TextView priceView;
-        ImageView favoriteButton;
-
-        public PropertyViewHolder(@NonNull View itemView) {
-            super(itemView);
-            imageView = itemView.findViewById(R.id.propertyImage);
-            titleView = itemView.findViewById(R.id.propertyTitle);
-            addressView = itemView.findViewById(R.id.propertyAddress);
-            priceView = itemView.findViewById(R.id.propertyPrice);
-            favoriteButton = itemView.findViewById(R.id.favoriteButton);
-        }
-    }
-}
-</file>
-
-<file path="app/src/main/java/com/example/borisovegor331/PropertyDetailActivity.java">
-package com.example.borisovegor331;
-
-import androidx.appcompat.app.AppCompatActivity;
-import android.os.Bundle;
-import android.widget.Button;
-import android.widget.ImageView;
-import android.widget.TextView;
-import android.widget.Toast;
-
-public class PropertyDetailActivity extends AppCompatActivity {
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_property_detail);
-
-        // Получение данных из Intent
-        Property property = (Property) getIntent().getSerializableExtra("property");
-
-        // Инициализация Views
-        ImageView imageView = findViewById(R.id.detailImage);
-        TextView titleView = findViewById(R.id.detailTitle);
-        TextView addressView = findViewById(R.id.detailAddress);
-        TextView priceView = findViewById(R.id.detailPrice);
-        TextView descriptionView = findViewById(R.id.detailDescription);
-        Button btnContact = findViewById(R.id.btnContact);
-        Button btnBack = findViewById(R.id.btnBack);
-
-        // Установка данных
-        if (property != null) {
-            imageView.setImageResource(property.getImageResource());
-            titleView.setText(property.getTitle());
-            addressView.setText(property.getAddress());
-            priceView.setText(property.getPrice());
-            descriptionView.setText(property.getDescription());
-        }
-
-        // Обработчик кнопки "Связаться"
-        btnContact.setOnClickListener(v ->
-                Toast.makeText(PropertyDetailActivity.this,
-                        "Заявка отправлена! Менеджер свяжется с вами",
-                        Toast.LENGTH_LONG).show()
-        );
-
-        // Обработчик кнопки "Назад"
-        btnBack.setOnClickListener(v -> finish());
-    }
-}
-</file>
-
-<file path="app/src/main/java/com/example/borisovegor331/RegisterActivity.java">
-package com.example.borisovegor331;
-
-import androidx.appcompat.app.AppCompatActivity;
-import android.os.Bundle;
-import android.widget.Button;
-import android.widget.EditText;
-import android.widget.TextView;
-import android.widget.Toast;
-import java.util.List;
-
-public class RegisterActivity extends AppCompatActivity {
-
-    private EditText etUsername, etEmail, etPhone, etPassword, etConfirmPassword;
-    private Button btnRegister;
-    private TextView tvLogin;
-    private UserSessionManager sessionManager;
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_register);
-
-        sessionManager = new UserSessionManager(this);
-
-        etUsername = findViewById(R.id.etUsername);
-        etEmail = findViewById(R.id.etEmail);
-        etPhone = findViewById(R.id.etPhone);
-        etPassword = findViewById(R.id.etPassword);
-        etConfirmPassword = findViewById(R.id.etConfirmPassword);
-        btnRegister = findViewById(R.id.btnRegister);
-        tvLogin = findViewById(R.id.tvLogin);
-
-        btnRegister.setOnClickListener(v -> register());
-        tvLogin.setOnClickListener(v -> finish());
-    }
-
-    private void register() {
-        String username = etUsername.getText().toString().trim();
-        String email = etEmail.getText().toString().trim();
-        String phone = etPhone.getText().toString().trim();
-        String password = etPassword.getText().toString().trim();
-        String confirmPassword = etConfirmPassword.getText().toString().trim();
-
-        if (username.isEmpty()) {
-            etUsername.setError("Введите имя");
-            return;
-        }
-        if (email.isEmpty()) {
-            etEmail.setError("Введите email");
-            return;
-        }
-        if (phone.isEmpty()) {
-            etPhone.setError("Введите телефон");
-            return;
-        }
-        if (password.isEmpty()) {
-            etPassword.setError("Введите пароль");
-            return;
-        }
-        if (password.length() < 4) {
-            etPassword.setError("Пароль должен быть не менее 4 символов");
-            return;
-        }
-        if (!password.equals(confirmPassword)) {
-            etConfirmPassword.setError("Пароли не совпадают");
-            return;
-        }
-
-        // Проверяем, не существует ли уже пользователь
-        List<User> users = sessionManager.getAllUsers();
-        for (User user : users) {
-            if (user.getEmail().equals(email)) {
-                Toast.makeText(this, "Пользователь с таким email уже существует", Toast.LENGTH_SHORT).show();
-                return;
-            }
-        }
-
-        User newUser = new User(email, password, username, phone);
-        sessionManager.saveUser(newUser);
-
-        Toast.makeText(this, "Регистрация успешна! Теперь войдите в аккаунт.", Toast.LENGTH_LONG).show();
-        finish();
-    }
-}
-</file>
-
-<file path="app/src/main/java/com/example/borisovegor331/User.java">
-package com.example.borisovegor331;
-
-import java.io.Serializable;
-import java.util.ArrayList;
-import java.util.List;
-
-public class User implements Serializable {
-    private String email;
-    private String password;
-    private String username;
-    private String phone;
-    private List<Property> myProperties;
-    private List<Property> favorites;
-
-    public User(String email, String password, String username, String phone) {
-        this.email = email;
-        this.password = password;
-        this.username = username;
-        this.phone = phone;
-        this.myProperties = new ArrayList<>();
-        this.favorites = new ArrayList<>();
-    }
-
-    public String getEmail() { return email; }
-    public String getPassword() { return password; }
-    public String getUsername() { return username; }
-    public String getPhone() { return phone; }
-    public List<Property> getMyProperties() { return myProperties; }
-    public List<Property> getFavorites() { return favorites; }
-
-    public void setUsername(String username) { this.username = username; }
-    public void setPhone(String phone) { this.phone = phone; }
-    public void setPassword(String password) { this.password = password; }
-
-    public void addProperty(Property property) {
-        if (myProperties == null) {
-            myProperties = new ArrayList<>();
-        }
-        myProperties.add(property);
-    }
-
-    public void removeProperty(Property property) {
-        if (myProperties != null) {
-            myProperties.remove(property);
-        }
-    }
-
-    public void addFavorite(Property property) {
-        if (favorites == null) {
-            favorites = new ArrayList<>();
-        }
-        if (!favorites.contains(property)) {
-            favorites.add(property);
-        }
-    }
-
-    public void removeFavorite(Property property) {
-        if (favorites != null) {
-            favorites.remove(property);
-        }
-    }
-
-    public boolean isFavorite(Property property) {
-        return favorites != null && favorites.contains(property);
-    }
-}
-</file>
-
-<file path="app/src/main/java/com/example/borisovegor331/UserSessionManager.java">
-package com.example.borisovegor331;
-
-import android.content.Context;
-import android.content.SharedPreferences;
-import com.google.gson.Gson;
-import com.google.gson.reflect.TypeToken;
-import java.lang.reflect.Type;
-import java.util.ArrayList;
-import java.util.List;
-
-public class UserSessionManager {
-    private static final String PREF_NAME = "UserSession";
-    private static final String KEY_IS_LOGGED_IN = "isLoggedIn";
-    private static final String KEY_CURRENT_USER = "currentUser";
-    private static final String KEY_USERS_LIST = "usersList";
-
-    private SharedPreferences sharedPreferences;
-    private Gson gson;
-
-    public UserSessionManager(Context context) {
-        sharedPreferences = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        gson = new Gson();
-    }
-
-    // Сохранение пользователя
-    public void saveUser(User user) {
-        SharedPreferences.Editor editor = sharedPreferences.edit();
-        String userJson = gson.toJson(user);
-        editor.putString(KEY_CURRENT_USER, userJson);
-        editor.putBoolean(KEY_IS_LOGGED_IN, true);
-        editor.apply();
-
-        // Сохраняем в список всех пользователей
-        saveUserToList(user);
-    }
-
-    // Сохранение в список всех пользователей
-    private void saveUserToList(User user) {
-        List<User> users = getAllUsers();
-        boolean exists = false;
-
-        for (int i = 0; i < users.size(); i++) {
-            if (users.get(i).getEmail().equals(user.getEmail())) {
-                users.set(i, user);
-                exists = true;
-                break;
-            }
-        }
-
-        if (!exists) {
-            users.add(user);
-        }
-
-        String usersJson = gson.toJson(users);
-        sharedPreferences.edit().putString(KEY_USERS_LIST, usersJson).apply();
-    }
-
-    // Получение всех пользователей
-    public List<User> getAllUsers() {
-        String usersJson = sharedPreferences.getString(KEY_USERS_LIST, "");
-        if (usersJson.isEmpty()) {
-            return new ArrayList<>();
-        }
-        Type type = new TypeToken<List<User>>(){}.getType();
-        return gson.fromJson(usersJson, type);
-    }
-
-    // Получение текущего пользователя
-    public User getCurrentUser() {
-        String userJson = sharedPreferences.getString(KEY_CURRENT_USER, "");
-        if (userJson.isEmpty()) {
-            return null;
-        }
-        return gson.fromJson(userJson, User.class);
-    }
-
-    // Обновление текущего пользователя
-    public void updateCurrentUser(User user) {
-        String userJson = gson.toJson(user);
-        sharedPreferences.edit().putString(KEY_CURRENT_USER, userJson).apply();
-        saveUserToList(user);
-    }
-
-    // Проверка авторизации
-    public boolean isLoggedIn() {
-        return sharedPreferences.getBoolean(KEY_IS_LOGGED_IN, false);
-    }
-
-    // Выход из аккаунта
-    public void logout() {
-        sharedPreferences.edit().putBoolean(KEY_IS_LOGGED_IN, false)
-                .remove(KEY_CURRENT_USER).apply();
-    }
-
-    // Проверка существования пользователя
-    public boolean checkUserExists(String email, String password) {
-        List<User> users = getAllUsers();
-        for (User user : users) {
-            if (user.getEmail().equals(email) && user.getPassword().equals(password)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // Получение пользователя по email и паролю
-    public User getUserByCredentials(String email, String password) {
-        List<User> users = getAllUsers();
-        for (User user : users) {
-            if (user.getEmail().equals(email) && user.getPassword().equals(password)) {
-                return user;
-            }
-        }
-        return null;
-    }
-}
-</file>
-
 <file path="app/src/main/res/drawable/ic_apartment.xml">
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
@@ -1280,7 +899,31 @@ public class UserSessionManager {
 </vector>
 </file>
 
-<file path="app/src/main/res/drawable/ic_favorite_border.xml">
+<file path="app/src/main/res/drawable/ic_delete.xml">
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#F44336"
+        android:pathData="M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12zM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4z" />
+</vector>
+</file>
+
+<file path="app/src/main/res/drawable/ic_favorite_filled.xml">
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#F44336"
+        android:pathData="M12,21.35L10.55,20.03C5.4,15.36 2,12.27 2,8.5 2,5.41 4.42,3 7.5,3c1.74,0 3.41,0.81 4.5,2.08C13.09,3.81 14.76,3 16.5,3 19.58,3 22,5.41 22,8.5c0,3.77 -3.4,6.86 -8.55,11.54L12,21.35z" />
+</vector>
+</file>
+
+<file path="app/src/main/res/drawable/ic_house_large.xml">
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -1288,7 +931,7 @@ public class UserSessionManager {
     android:viewportHeight="24">
     <path
         android:fillColor="#FF000000"
-        android:pathData="M12,21.35L10.55,20.03C5.4,15.36 2,12.27 2,8.5 2,5.41 4.42,3 7.5,3c1.74,0 3.41,0.81 4.5,2.08C13.09,3.81 14.76,3 16.5,3 19.58,3 22,5.41 22,8.5c0,3.77 -3.4,6.86 -8.55,11.54L12,21.35z" />
+        android:pathData="M19,9H15V19H17V11H19V19H21V9H19M6,19H8V15H10V19H12V13H6V19M5,21V11L10,6L15,11V21H3V11L10,3L14,6.5V5H16V8.5L17,9.5V21H5Z" />
 </vector>
 </file>
 
@@ -1800,140 +1443,6 @@ public class UserSessionManager {
 </LinearLayout>
 </file>
 
-<file path="app/src/main/res/layout/activity_login.xml">
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="24dp"
-    android:gravity="center"
-    android:background="#F5F5F5">
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Агентство недвижимости"
-        android:textSize="28sp"
-        android:textStyle="bold"
-        android:textColor="#2196F3"
-        android:layout_marginBottom="48dp"/>
-
-    <com.google.android.material.textfield.TextInputLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="16dp"
-        app:boxBackgroundMode="outline">
-
-        <EditText
-            android:id="@+id/etEmail"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="Email"
-            android:inputType="textEmailAddress"/>
-
-    </com.google.android.material.textfield.TextInputLayout>
-
-    <com.google.android.material.textfield.TextInputLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="24dp"
-        app:boxBackgroundMode="outline"
-        app:passwordToggleEnabled="true">
-
-        <EditText
-            android:id="@+id/etPassword"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="Пароль"
-            android:inputType="textPassword"/>
-
-    </com.google.android.material.textfield.TextInputLayout>
-
-    <Button
-        android:id="@+id/btnLogin"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Войти"
-        android:backgroundTint="#2196F3"
-        android:layout_marginBottom="16dp"/>
-
-    <TextView
-        android:id="@+id/tvRegister"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Нет аккаунта? Зарегистрироваться"
-        android:textColor="#2196F3"
-        android:textSize="14sp"/>
-
-</LinearLayout>
-</file>
-
-<file path="app/src/main/res/layout/activity_main.xml">
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="#F5F5F5">
-
-    <androidx.appcompat.widget.Toolbar
-        android:id="@+id/toolbar"
-        android:layout_width="match_parent"
-        android:layout_height="?attr/actionBarSize"
-        android:background="#2196F3"
-        app:title="Агентство недвижимости"
-        app:titleTextColor="#FFFFFF">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="end"
-            android:orientation="horizontal"
-            android:layout_marginEnd="16dp">
-
-            <ImageView
-                android:id="@+id/ivFavorites"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:src="@drawable/ic_favorite_border"
-                android:padding="8dp"
-                android:layout_gravity="center_vertical"
-                android:background="?selectableItemBackgroundBorderless"/>
-
-            <ImageView
-                android:id="@+id/ivProfile"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:src="@drawable/ic_profile"
-                android:padding="8dp"
-                android:layout_gravity="center_vertical"
-                android:layout_marginStart="16dp"
-                android:background="?selectableItemBackgroundBorderless"/>
-
-        </LinearLayout>
-
-    </androidx.appcompat.widget.Toolbar>
-
-    <Button
-        android:id="@+id/btnAddProperty"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Добавить объект"
-        android:backgroundTint="#4CAF50"
-        android:layout_margin="16dp"/>
-
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/recyclerView"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:padding="8dp"/>
-
-</LinearLayout>
-</file>
-
 <file path="app/src/main/res/layout/activity_profile.xml">
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
@@ -2062,106 +1571,6 @@ public class UserSessionManager {
 </ScrollView>
 </file>
 
-<file path="app/src/main/res/layout/activity_property_detail.xml">
-<?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="#FFFFFF">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical">
-
-        <ImageView
-            android:id="@+id/detailImage"
-            android:layout_width="match_parent"
-            android:layout_height="250dp"
-            android:scaleType="centerCrop"
-            android:src="@drawable/ic_apartment"
-            android:background="#E0E0E0"/>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="20dp">
-
-            <TextView
-                android:id="@+id/detailTitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Название объекта"
-                android:textSize="24sp"
-                android:textStyle="bold"
-                android:textColor="#333333"/>
-
-            <TextView
-                android:id="@+id/detailAddress"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Адрес"
-                android:textSize="16sp"
-                android:textColor="#666666"
-                android:layout_marginTop="8dp"/>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="#E0E0E0"
-                android:layout_marginVertical="16dp"/>
-
-            <TextView
-                android:id="@+id/detailPrice"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Цена"
-                android:textSize="28sp"
-                android:textStyle="bold"
-                android:textColor="#4CAF50"/>
-
-            <TextView
-                android:id="@+id/detailDescription"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Описание объекта"
-                android:textSize="16sp"
-                android:textColor="#333333"
-                android:layout_marginTop="16dp"/>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginTop="32dp">
-
-                <Button
-                    android:id="@+id/btnContact"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Связаться"
-                    android:backgroundTint="#4CAF50"
-                    android:layout_marginEnd="8dp"/>
-
-                <Button
-                    android:id="@+id/btnBack"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Назад"
-                    android:backgroundTint="#9E9E9E"/>
-
-            </LinearLayout>
-
-        </LinearLayout>
-
-    </LinearLayout>
-
-</ScrollView>
-</file>
-
 <file path="app/src/main/res/layout/activity_register.xml">
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
@@ -2284,89 +1693,6 @@ public class UserSessionManager {
 </ScrollView>
 </file>
 
-<file path="app/src/main/res/layout/item_property.xml">
-<?xml version="1.0" encoding="utf-8"?>
-<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_margin="8dp"
-    app:cardCornerRadius="12dp"
-    app:cardElevation="4dp">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:padding="12dp">
-
-        <ImageView
-            android:id="@+id/propertyImage"
-            android:layout_width="80dp"
-            android:layout_height="80dp"
-            android:scaleType="centerCrop"
-            android:src="@drawable/ic_apartment"
-            android:background="#E0E0E0"/>
-
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:orientation="vertical"
-            android:paddingStart="12dp"
-            android:paddingEnd="4dp">
-
-            <TextView
-                android:id="@+id/propertyTitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Название объекта"
-                android:textSize="18sp"
-                android:textStyle="bold"
-                android:textColor="#333333"/>
-
-            <TextView
-                android:id="@+id/propertyAddress"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Адрес"
-                android:textSize="14sp"
-                android:textColor="#666666"
-                android:layout_marginTop="4dp"/>
-
-            <TextView
-                android:id="@+id/propertyPrice"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Цена"
-                android:textSize="16sp"
-                android:textStyle="bold"
-                android:textColor="#4CAF50"
-                android:layout_marginTop="8dp"/>
-
-        </LinearLayout>
-
-        <ImageView
-            android:id="@+id/favoriteButton"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:src="@drawable/ic_favorite_border"
-            android:visibility="gone"
-            android:layout_gravity="center_vertical"/>
-
-        <ImageView
-            android:id="@+id/arrowIcon"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:src="@drawable/ic_arrow_forward"
-            android:layout_gravity="center_vertical"
-            android:tint="#999999"/>
-
-    </LinearLayout>
-
-</androidx.cardview.widget.CardView>
-</file>
-
 <file path="app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml">
 <?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
@@ -2395,34 +1721,9 @@ public class UserSessionManager {
 </resources>
 </file>
 
-<file path="app/src/main/res/values/colors.xml">
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="primary_color">#2196F3</color>
-    <color name="primary_dark">#1976D2</color>
-    <color name="accent_color">#4CAF50</color>
-</resources>
-</file>
-
 <file path="app/src/main/res/values/strings.xml">
 <resources>
     <string name="app_name">BorisovEgor331</string>
-</resources>
-</file>
-
-<file path="app/src/main/res/values/themes.xml">
-<resources>
-    <style name="Theme.Borisovegor331" parent="Theme.MaterialComponents.Light.NoActionBar">
-        <item name="colorPrimary">#2196F3</item>
-        <item name="colorPrimaryVariant">#1976D2</item>
-        <item name="colorOnPrimary">#FFFFFF</item>
-
-        <item name="colorSecondary">#4CAF50</item>
-        <item name="colorSecondaryVariant">#388E3C</item>
-        <item name="colorOnSecondary">#FFFFFF</item>
-
-        <item name="android:statusBarColor">?attr/colorPrimaryVariant</item>
-    </style>
 </resources>
 </file>
 
@@ -2484,10 +1785,8 @@ public class ExampleUnitTest {
 }
 </file>
 
-<file path="build.gradle">
-plugins {
-    id 'com.android.application' version '8.1.0' apply false
-}
+<file path="cmd.txt">
+npx repomix@latest
 </file>
 
 <file path="gradle.properties">
@@ -2536,14 +1835,6 @@ constraintlayout = { group = "androidx.constraintlayout", name = "constraintlayo
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-</file>
-
-<file path="gradle/wrapper/gradle-wrapper.properties">
-distributionBase=GRADLE_USER_HOME
-distributionPath=wrapper/dists
-distributionUrl=https\://services.gradle.org/distributions/gradle-8.0-bin.zip
-zipStoreBase=GRADLE_USER_HOME
-zipStorePath=wrapper/dists
 </file>
 
 <file path="gradlew">
@@ -2834,8 +2125,9 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
+
 dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
         google()
         mavenCentral()
@@ -2844,6 +2136,1603 @@ dependencyResolutionManagement {
 
 rootProject.name = "BorisovEgor331"
 include ':app'
+</file>
+
+<file path="app/src/main/java/com/example/borisovegor331/AddPropertyActivity.java">
+package com.example.borisovegor331;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AppCompatActivity;
+
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.MediaStore;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.Toast;
+
+public class AddPropertyActivity extends AppCompatActivity {
+
+    private EditText etTitle, etAddress, etPrice, etDescription;
+    private ImageView ivPropertyImage;
+    private Button btnSelectImage, btnSave, btnCancel;
+    private Uri selectedImageUri;
+    private FirebaseManager firebaseManager;
+    private UserSessionManager sessionManager;
+    private User currentUser;
+
+    private final ActivityResultLauncher<Intent> imagePickerLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(),
+            result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    selectedImageUri = result.getData().getData();
+                    ivPropertyImage.setImageURI(selectedImageUri);
+                }
+            }
+    );
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_add_property);
+
+        firebaseManager = FirebaseManager.getInstance();
+        sessionManager = new UserSessionManager(this);
+        currentUser = sessionManager.getCurrentUser();
+
+        etTitle = findViewById(R.id.etTitle);
+        etAddress = findViewById(R.id.etAddress);
+        etPrice = findViewById(R.id.etPrice);
+        etDescription = findViewById(R.id.etDescription);
+        ivPropertyImage = findViewById(R.id.ivPropertyImage);
+        btnSelectImage = findViewById(R.id.btnSelectImage);
+        btnSave = findViewById(R.id.btnSave);
+        btnCancel = findViewById(R.id.btnCancel);
+
+        btnSelectImage.setOnClickListener(v -> openImageChooser());
+        btnSave.setOnClickListener(v -> saveProperty());
+        btnCancel.setOnClickListener(v -> finish());
+    }
+
+    private void openImageChooser() {
+        Intent intent = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+        intent.setType("image/*");
+        imagePickerLauncher.launch(intent);
+    }
+
+    private void saveProperty() {
+        String title = etTitle.getText().toString().trim();
+        String address = etAddress.getText().toString().trim();
+        String price = etPrice.getText().toString().trim();
+        String description = etDescription.getText().toString().trim();
+
+        if (title.isEmpty()) {
+            etTitle.setError("Введите название");
+            return;
+        }
+        if (address.isEmpty()) {
+            etAddress.setError("Введите адрес");
+            return;
+        }
+        if (price.isEmpty()) {
+            etPrice.setError("Введите цену");
+            return;
+        }
+        if (description.isEmpty()) {
+            etDescription.setError("Введите описание");
+            return;
+        }
+
+        Property newProperty = new Property(title, address, price, description, (String) null);
+        newProperty.setOwnerEmail(currentUser.getEmail());
+        newProperty.setOwnerName(currentUser.getUsername());
+
+        firebaseManager.addProperty(newProperty, selectedImageUri, new FirebaseManager.FirebaseCallback<Property>() {
+            @Override
+            public void onSuccess(Property property) {
+                Toast.makeText(AddPropertyActivity.this, "Объявление добавлено!", Toast.LENGTH_SHORT).show();
+                setResult(RESULT_OK);
+                finish();
+            }
+
+            @Override
+            public void onError(String error) {
+                Toast.makeText(AddPropertyActivity.this, "Ошибка: " + error, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+}
+</file>
+
+<file path="app/src/main/java/com/example/borisovegor331/LoginActivity.java">
+package com.example.borisovegor331;
+
+import androidx.appcompat.app.AppCompatActivity;
+import android.content.Intent;
+import android.os.Bundle;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.TextView;
+import android.widget.Toast;
+
+public class LoginActivity extends AppCompatActivity {
+
+    private EditText etEmail, etPassword;
+    private Button btnLogin;
+    private TextView tvRegister;
+    private FirebaseManager firebaseManager;
+    private UserSessionManager sessionManager;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_login);
+
+        firebaseManager = FirebaseManager.getInstance();
+        sessionManager = new UserSessionManager(this);
+
+        // Проверяем, не залогинен ли уже пользователь
+        if (firebaseManager.isLoggedIn()) {
+            startActivity(new Intent(LoginActivity.this, MainActivity.class));
+            finish();
+            return;
+        }
+
+        etEmail = findViewById(R.id.etEmail);
+        etPassword = findViewById(R.id.etPassword);
+        btnLogin = findViewById(R.id.btnLogin);
+        tvRegister = findViewById(R.id.tvRegister);
+
+        btnLogin.setOnClickListener(v -> login());
+        tvRegister.setOnClickListener(v -> {
+            startActivity(new Intent(LoginActivity.this, RegisterActivity.class));
+        });
+    }
+
+    private void login() {
+        String email = etEmail.getText().toString().trim();
+        String password = etPassword.getText().toString().trim();
+
+        if (email.isEmpty()) {
+            etEmail.setError("Введите email");
+            return;
+        }
+        if (password.isEmpty()) {
+            etPassword.setError("Введите пароль");
+            return;
+        }
+
+        firebaseManager.loginUser(email, password, new FirebaseManager.FirebaseCallback<User>() {
+            @Override
+            public void onSuccess(User user) {
+                sessionManager.saveUser(user);
+                Toast.makeText(LoginActivity.this, "Добро пожаловать, " + user.getUsername() + "!", Toast.LENGTH_SHORT).show();
+                startActivity(new Intent(LoginActivity.this, MainActivity.class));
+                finish();
+            }
+
+            @Override
+            public void onError(String error) {
+                Toast.makeText(LoginActivity.this, "Ошибка: " + error, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+}
+</file>
+
+<file path="app/src/main/java/com/example/borisovegor331/MainActivity.java">
+package com.example.borisovegor331;
+
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.Toolbar;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import android.content.Intent;
+import android.os.Bundle;
+import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.RelativeLayout;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class MainActivity extends AppCompatActivity {
+
+    private RecyclerView recyclerView;
+    private PropertyAdapter adapter;
+    private List<Property> propertyList;
+    private UserSessionManager sessionManager;
+    private User currentUser;
+    private ImageView ivFavorites;
+    private RelativeLayout favoritesLayout, profileLayout;
+    private FirebaseManager firebaseManager;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+
+        firebaseManager = FirebaseManager.getInstance();
+        sessionManager = new UserSessionManager(this);
+        currentUser = sessionManager.getCurrentUser();
+
+        if (currentUser == null) {
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+            return;
+        }
+
+        Toolbar toolbar = findViewById(R.id.toolbar);
+        setSupportActionBar(toolbar);
+
+        favoritesLayout = findViewById(R.id.favoritesLayout);
+        profileLayout = findViewById(R.id.profileLayout);
+        ivFavorites = findViewById(R.id.ivFavorites);
+
+        favoritesLayout.setOnClickListener(v -> {
+            Intent intent = new Intent(MainActivity.this, ProfileActivity.class);
+            intent.putExtra("openFavorites", true);
+            startActivity(intent);
+        });
+
+        profileLayout.setOnClickListener(v -> {
+            startActivity(new Intent(MainActivity.this, ProfileActivity.class));
+        });
+
+        recyclerView = findViewById(R.id.recyclerView);
+        recyclerView.setLayoutManager(new LinearLayoutManager(this));
+        propertyList = new ArrayList<>();
+
+        adapter = new PropertyAdapter(propertyList, new PropertyAdapter.OnItemClickListener() {
+            @Override
+            public void onItemClick(Property property) {
+                Intent intent = new Intent(MainActivity.this, PropertyDetailActivity.class);
+                intent.putExtra("property", property);
+                startActivity(intent);
+            }
+
+            @Override
+            public void onFavoriteClick(Property property) {
+                toggleFavorite(property);
+            }
+        }, true);
+
+        recyclerView.setAdapter(adapter);
+        loadProperties();
+
+        Button btnAddProperty = findViewById(R.id.btnAddProperty);
+        btnAddProperty.setOnClickListener(v -> {
+            startActivityForResult(new Intent(MainActivity.this, AddPropertyActivity.class), 1);
+        });
+    }
+
+    private void loadProperties() {
+        firebaseManager.getAllProperties(new FirebaseManager.FirebaseCallback<List<Property>>() {
+            @Override
+            public void onSuccess(List<Property> properties) {
+                propertyList.clear();
+                propertyList.addAll(properties);
+                adapter.notifyDataSetChanged();
+                updateFavoriteIcon();
+            }
+
+            @Override
+            public void onError(String error) {
+                Toast.makeText(MainActivity.this, "Ошибка загрузки: " + error, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void toggleFavorite(Property property) {
+        firebaseManager.isFavorite(property.getId(), new FirebaseManager.FirebaseCallback<Boolean>() {
+            @Override
+            public void onSuccess(Boolean isFav) {
+                if (isFav) {
+                    firebaseManager.removeFromFavorites(property.getId(), new FirebaseManager.FirebaseCallback<Boolean>() {
+                        @Override
+                        public void onSuccess(Boolean result) {
+                            Toast.makeText(MainActivity.this, "Удалено из избранного", Toast.LENGTH_SHORT).show();
+                            loadProperties();
+                        }
+                        @Override
+                        public void onError(String error) {
+                            Toast.makeText(MainActivity.this, "Ошибка: " + error, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                } else {
+                    firebaseManager.addToFavorites(property.getId(), new FirebaseManager.FirebaseCallback<Boolean>() {
+                        @Override
+                        public void onSuccess(Boolean result) {
+                            Toast.makeText(MainActivity.this, "Добавлено в избранное", Toast.LENGTH_SHORT).show();
+                            loadProperties();
+                        }
+                        @Override
+                        public void onError(String error) {
+                            Toast.makeText(MainActivity.this, "Ошибка: " + error, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
+            }
+            @Override
+            public void onError(String error) {
+                Toast.makeText(MainActivity.this, "Ошибка: " + error, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void updateFavoriteIcon() {
+        firebaseManager.getUserFavorites(new FirebaseManager.FirebaseCallback<List<Property>>() {
+            @Override
+            public void onSuccess(List<Property> favorites) {
+                if (favorites != null && !favorites.isEmpty()) {
+                    ivFavorites.setImageResource(R.drawable.ic_favorite_filled);
+                } else {
+                    ivFavorites.setImageResource(R.drawable.ic_favorite_border);
+                }
+            }
+            @Override
+            public void onError(String error) {
+                ivFavorites.setImageResource(R.drawable.ic_favorite_border);
+            }
+        });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        currentUser = sessionManager.getCurrentUser();
+        if (currentUser == null) {
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+            return;
+        }
+        loadProperties();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 1 && resultCode == RESULT_OK) {
+            loadProperties();
+        }
+    }
+}
+</file>
+
+<file path="app/src/main/java/com/example/borisovegor331/ProfileActivity.java">
+package com.example.borisovegor331;
+
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+import android.content.Intent;
+import android.os.Bundle;
+import android.widget.Button;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.util.List;
+
+public class ProfileActivity extends AppCompatActivity {
+
+    private TextView tvUsername, tvEmail, tvPhone;
+    private RecyclerView rvMyProperties, rvFavorites;
+    private Button btnEditProfile, btnLogout;
+    private UserSessionManager sessionManager;
+    private FirebaseManager firebaseManager;
+    private User currentUser;
+    private PropertyAdapter myPropertiesAdapter, favoritesAdapter;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_profile);
+
+        firebaseManager = FirebaseManager.getInstance();
+        sessionManager = new UserSessionManager(this);
+        currentUser = sessionManager.getCurrentUser();
+
+        if (currentUser == null) {
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+            return;
+        }
+
+        tvUsername = findViewById(R.id.tvUsername);
+        tvEmail = findViewById(R.id.tvEmail);
+        tvPhone = findViewById(R.id.tvPhone);
+        rvMyProperties = findViewById(R.id.rvMyProperties);
+        rvFavorites = findViewById(R.id.rvFavorites);
+        btnEditProfile = findViewById(R.id.btnEditProfile);
+        btnLogout = findViewById(R.id.btnLogout);
+
+        tvUsername.setText(currentUser.getUsername());
+        tvEmail.setText(currentUser.getEmail());
+        tvPhone.setText(currentUser.getPhone());
+
+        // Мои объявления
+        rvMyProperties.setLayoutManager(new LinearLayoutManager(this));
+        myPropertiesAdapter = new PropertyAdapter(new java.util.ArrayList<>(),
+                new PropertyAdapter.OnItemClickListener() {
+                    @Override
+                    public void onItemClick(Property property) {
+                        Intent intent = new Intent(ProfileActivity.this, PropertyDetailActivity.class);
+                        intent.putExtra("property", property);
+                        startActivity(intent);
+                    }
+
+                    @Override
+                    public void onFavoriteClick(Property property) {
+                        deleteProperty(property);
+                    }
+                }, true);
+        rvMyProperties.setAdapter(myPropertiesAdapter);
+
+        // Избранное
+        rvFavorites.setLayoutManager(new LinearLayoutManager(this));
+        favoritesAdapter = new PropertyAdapter(new java.util.ArrayList<>(),
+                new PropertyAdapter.OnItemClickListener() {
+                    @Override
+                    public void onItemClick(Property property) {
+                        Intent intent = new Intent(ProfileActivity.this, PropertyDetailActivity.class);
+                        intent.putExtra("property", property);
+                        startActivity(intent);
+                    }
+
+                    @Override
+                    public void onFavoriteClick(Property property) {
+                        removeFromFavorites(property);
+                    }
+                }, true);
+        rvFavorites.setAdapter(favoritesAdapter);
+
+        loadMyProperties();
+        loadFavorites();
+
+        btnEditProfile.setOnClickListener(v -> {
+            Intent intent = new Intent(ProfileActivity.this, EditProfileActivity.class);
+            startActivityForResult(intent, 1);
+        });
+
+        btnLogout.setOnClickListener(v -> {
+            firebaseManager.logout();
+            sessionManager.logout();
+            Toast.makeText(this, "Вы вышли из аккаунта", Toast.LENGTH_SHORT).show();
+            startActivity(new Intent(ProfileActivity.this, LoginActivity.class));
+            finish();
+        });
+
+        boolean openFavorites = getIntent().getBooleanExtra("openFavorites", false);
+        if (openFavorites) {
+            rvFavorites.requestFocus();
+        }
+    }
+
+    private void loadMyProperties() {
+        firebaseManager.getUserProperties(new FirebaseManager.FirebaseCallback<List<Property>>() {
+            @Override
+            public void onSuccess(List<Property> properties) {
+                myPropertiesAdapter.updateProperties(properties);
+            }
+
+            @Override
+            public void onError(String error) {
+                Toast.makeText(ProfileActivity.this, "Ошибка загрузки: " + error, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void loadFavorites() {
+        firebaseManager.getUserFavorites(new FirebaseManager.FirebaseCallback<List<Property>>() {
+            @Override
+            public void onSuccess(List<Property> favorites) {
+                favoritesAdapter.updateProperties(favorites);
+            }
+
+            @Override
+            public void onError(String error) {
+                Toast.makeText(ProfileActivity.this, "Ошибка загрузки избранного: " + error, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void deleteProperty(Property property) {
+        firebaseManager.deleteProperty(property.getId(), new FirebaseManager.FirebaseCallback<Boolean>() {
+            @Override
+            public void onSuccess(Boolean result) {
+                loadMyProperties();
+                Toast.makeText(ProfileActivity.this, "Объявление удалено", Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void onError(String error) {
+                Toast.makeText(ProfileActivity.this, "Ошибка удаления: " + error, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void removeFromFavorites(Property property) {
+        firebaseManager.removeFromFavorites(property.getId(), new FirebaseManager.FirebaseCallback<Boolean>() {
+            @Override
+            public void onSuccess(Boolean result) {
+                loadFavorites();
+                Toast.makeText(ProfileActivity.this, "Удалено из избранного", Toast.LENGTH_SHORT).show();
+            }
+
+            @Override
+            public void onError(String error) {
+                Toast.makeText(ProfileActivity.this, "Ошибка: " + error, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        currentUser = sessionManager.getCurrentUser();
+        if (currentUser != null) {
+            tvUsername.setText(currentUser.getUsername());
+            tvEmail.setText(currentUser.getEmail());
+            tvPhone.setText(currentUser.getPhone());
+            loadMyProperties();
+            loadFavorites();
+        }
+    }
+}
+</file>
+
+<file path="app/src/main/java/com/example/borisovegor331/Property.java">
+package com.example.borisovegor331;
+
+import java.io.Serializable;
+
+public class Property implements Serializable {
+    private String id;  // Firebase ID (String!)
+    private String title;
+    private String address;
+    private String price;
+    private String description;
+    private String imagePath;
+    private String ownerEmail;
+    private String ownerName;
+
+    public Property() {}
+
+    public Property(String title, String address, String price, String description, String imagePath) {
+        this.title = title;
+        this.address = address;
+        this.price = price;
+        this.description = description;
+        this.imagePath = imagePath;
+    }
+
+    public Property(String title, String address, String price, String description, int imageResource) {
+        this.title = title;
+        this.address = address;
+        this.price = price;
+        this.description = description;
+        this.imagePath = null;
+    }
+
+    public String getId() { return id; }
+    public void setId(String id) { this.id = id; }
+
+    public String getTitle() { return title; }
+    public void setTitle(String title) { this.title = title; }
+
+    public String getAddress() { return address; }
+    public void setAddress(String address) { this.address = address; }
+
+    public String getPrice() { return price; }
+    public void setPrice(String price) { this.price = price; }
+
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
+
+    public String getImagePath() { return imagePath; }
+    public void setImagePath(String imagePath) { this.imagePath = imagePath; }
+
+    public String getOwnerEmail() { return ownerEmail; }
+    public void setOwnerEmail(String ownerEmail) { this.ownerEmail = ownerEmail; }
+
+    public String getOwnerName() { return ownerName; }
+    public void setOwnerName(String ownerName) { this.ownerName = ownerName; }
+}
+</file>
+
+<file path="app/src/main/java/com/example/borisovegor331/PropertyAdapter.java">
+package com.example.borisovegor331;
+
+import android.content.Context;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.widget.TextView;
+import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.RecyclerView;
+import com.bumptech.glide.Glide;
+import java.util.List;
+
+public class PropertyAdapter extends RecyclerView.Adapter<PropertyAdapter.PropertyViewHolder> {
+
+    private List<Property> propertyList;
+    private OnItemClickListener listener;
+    private boolean showFavoriteButton;
+    private UserSessionManager sessionManager;
+    private Context context;
+
+    public interface OnItemClickListener {
+        void onItemClick(Property property);
+        void onFavoriteClick(Property property);
+    }
+
+    public PropertyAdapter(List<Property> propertyList, OnItemClickListener listener, boolean showFavoriteButton) {
+        this.propertyList = propertyList;
+        this.listener = listener;
+        this.showFavoriteButton = showFavoriteButton;
+        this.sessionManager = null;
+    }
+
+    public void updateProperties(List<Property> newList) {
+        this.propertyList = newList;
+        notifyDataSetChanged();
+    }
+
+    @NonNull
+    @Override
+    public PropertyViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        context = parent.getContext();
+        View view = LayoutInflater.from(context)
+                .inflate(R.layout.item_property, parent, false);
+        if (sessionManager == null) {
+            sessionManager = new UserSessionManager(context);
+        }
+        return new PropertyViewHolder(view);
+    }
+
+    private void loadImageIntoImageView(ImageView imageView, Property property) {
+        if (property.getImagePath() != null && !property.getImagePath().isEmpty()) {
+            try {
+                Glide.with(context)
+                        .load(property.getImagePath())
+                        .placeholder(R.drawable.ic_apartment)
+                        .error(R.drawable.ic_apartment)
+                        .into(imageView);
+                return;
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        }
+        imageView.setImageResource(R.drawable.ic_apartment);
+    }
+
+    @Override
+    public void onBindViewHolder(@NonNull PropertyViewHolder holder, int position) {
+        Property property = propertyList.get(position);
+
+        loadImageIntoImageView(holder.imageView, property);
+
+        holder.titleView.setText(property.getTitle());
+        holder.addressView.setText(property.getAddress());
+        holder.priceView.setText(property.getPrice());
+
+        if (showFavoriteButton) {
+            holder.favoriteButton.setVisibility(View.VISIBLE);
+
+            User currentUser = sessionManager.getCurrentUser();
+            if (currentUser != null && property.getOwnerEmail() != null &&
+                    property.getOwnerEmail().equals(currentUser.getEmail())) {
+                holder.favoriteButton.setImageResource(R.drawable.ic_delete);
+            } else {
+                if (currentUser != null) {
+                    checkIsFavorite(property, holder);
+                } else {
+                    holder.favoriteButton.setImageResource(R.drawable.ic_favorite_border);
+                }
+            }
+
+            holder.favoriteButton.setOnClickListener(v -> {
+                if (listener != null) {
+                    listener.onFavoriteClick(property);
+                }
+            });
+        } else {
+            holder.favoriteButton.setVisibility(View.GONE);
+        }
+
+        holder.itemView.setOnClickListener(v -> {
+            if (listener != null) {
+                listener.onItemClick(property);
+            }
+        });
+    }
+
+    private void checkIsFavorite(Property property, PropertyViewHolder holder) {
+        FirebaseManager.getInstance().isFavorite(property.getId(), new FirebaseManager.FirebaseCallback<Boolean>() {
+            @Override
+            public void onSuccess(Boolean isFav) {
+                if (isFav) {
+                    holder.favoriteButton.setImageResource(R.drawable.ic_favorite_filled);
+                } else {
+                    holder.favoriteButton.setImageResource(R.drawable.ic_favorite_border);
+                }
+            }
+
+            @Override
+            public void onError(String error) {
+                holder.favoriteButton.setImageResource(R.drawable.ic_favorite_border);
+            }
+        });
+    }
+
+    @Override
+    public int getItemCount() {
+        return propertyList != null ? propertyList.size() : 0;
+    }
+
+    public static class PropertyViewHolder extends RecyclerView.ViewHolder {
+        ImageView imageView;
+        TextView titleView;
+        TextView addressView;
+        TextView priceView;
+        ImageView favoriteButton;
+        ImageView arrowIcon;
+
+        public PropertyViewHolder(@NonNull View itemView) {
+            super(itemView);
+            imageView = itemView.findViewById(R.id.propertyImage);
+            titleView = itemView.findViewById(R.id.propertyTitle);
+            addressView = itemView.findViewById(R.id.propertyAddress);
+            priceView = itemView.findViewById(R.id.propertyPrice);
+            favoriteButton = itemView.findViewById(R.id.favoriteButton);
+            arrowIcon = itemView.findViewById(R.id.arrowIcon);
+        }
+    }
+}
+</file>
+
+<file path="app/src/main/java/com/example/borisovegor331/PropertyDetailActivity.java">
+package com.example.borisovegor331;
+
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
+
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.TextView;
+import android.widget.Toast;
+import com.bumptech.glide.Glide;
+
+public class PropertyDetailActivity extends AppCompatActivity {
+
+    private ImageView imageView;
+    private TextView titleView, addressView, priceView, descriptionView;
+    private Button btnContact, btnBack, btnFavorite;
+    private UserSessionManager sessionManager;
+    private FirebaseManager firebaseManager;
+    private Property property;
+    private User currentUser;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_property_detail);
+
+        firebaseManager = FirebaseManager.getInstance();
+        sessionManager = new UserSessionManager(this);
+        currentUser = sessionManager.getCurrentUser();
+        property = (Property) getIntent().getSerializableExtra("property");
+
+        imageView = findViewById(R.id.detailImage);
+        titleView = findViewById(R.id.detailTitle);
+        addressView = findViewById(R.id.detailAddress);
+        priceView = findViewById(R.id.detailPrice);
+        descriptionView = findViewById(R.id.detailDescription);
+        btnContact = findViewById(R.id.btnContact);
+        btnBack = findViewById(R.id.btnBack);
+        btnFavorite = findViewById(R.id.btnFavorite);
+
+        if (property != null) {
+            loadImage();
+
+            titleView.setText(property.getTitle());
+            addressView.setText(property.getAddress());
+            priceView.setText(property.getPrice());
+            descriptionView.setText(property.getDescription());
+        }
+
+        updateFavoriteButton();
+
+        btnFavorite.setOnClickListener(v -> {
+            if (sessionManager.isLoggedIn()) {
+                if (property.getOwnerEmail() != null && property.getOwnerEmail().equals(currentUser.getEmail())) {
+                    Toast.makeText(this, "Вы не можете добавить в избранное свое объявление", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                toggleFavorite();
+            } else {
+                Toast.makeText(this, "Войдите в аккаунт", Toast.LENGTH_SHORT).show();
+                startActivity(new Intent(this, LoginActivity.class));
+            }
+        });
+
+        btnContact.setOnClickListener(v ->
+                Toast.makeText(PropertyDetailActivity.this,
+                        "Заявка отправлена! Менеджер свяжется с вами",
+                        Toast.LENGTH_LONG).show()
+        );
+
+        btnBack.setOnClickListener(v -> finish());
+    }
+
+    private void loadImage() {
+        if (property.getImagePath() != null && !property.getImagePath().isEmpty()) {
+            try {
+                Glide.with(this)
+                        .load(property.getImagePath())
+                        .placeholder(R.drawable.ic_apartment)
+                        .error(R.drawable.ic_apartment)
+                        .into(imageView);
+                return;
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        }
+        imageView.setImageResource(R.drawable.ic_apartment);
+    }
+
+    private void updateFavoriteButton() {
+        if (sessionManager.isLoggedIn() && currentUser != null) {
+            if (property.getOwnerEmail() != null && property.getOwnerEmail().equals(currentUser.getEmail())) {
+                btnFavorite.setText("Мое объявление");
+                btnFavorite.setEnabled(false);
+                btnFavorite.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.gray_medium));
+                return;
+            }
+
+            firebaseManager.isFavorite(property.getId(), new FirebaseManager.FirebaseCallback<Boolean>() {
+                @Override
+                public void onSuccess(Boolean isFav) {
+                    if (isFav) {
+                        btnFavorite.setText("★ В избранном");
+                        btnFavorite.setBackgroundTintList(ContextCompat.getColorStateList(PropertyDetailActivity.this, R.color.favorite_active));
+                    } else {
+                        btnFavorite.setText("☆ В избранное");
+                        btnFavorite.setBackgroundTintList(ContextCompat.getColorStateList(PropertyDetailActivity.this, R.color.primary_red));
+                    }
+                }
+
+                @Override
+                public void onError(String error) {
+                    btnFavorite.setText("☆ В избранное");
+                    btnFavorite.setBackgroundTintList(ContextCompat.getColorStateList(PropertyDetailActivity.this, R.color.primary_red));
+                }
+            });
+        } else {
+            btnFavorite.setText("☆ В избранное");
+            btnFavorite.setBackgroundTintList(ContextCompat.getColorStateList(this, R.color.primary_red));
+        }
+    }
+
+    private void toggleFavorite() {
+        firebaseManager.isFavorite(property.getId(), new FirebaseManager.FirebaseCallback<Boolean>() {
+            @Override
+            public void onSuccess(Boolean isFav) {
+                if (isFav) {
+                    firebaseManager.removeFromFavorites(property.getId(), new FirebaseManager.FirebaseCallback<Boolean>() {
+                        @Override
+                        public void onSuccess(Boolean result) {
+                            Toast.makeText(PropertyDetailActivity.this, "Удалено из избранного", Toast.LENGTH_SHORT).show();
+                            updateFavoriteButton();
+                        }
+                        @Override
+                        public void onError(String error) {
+                            Toast.makeText(PropertyDetailActivity.this, "Ошибка: " + error, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                } else {
+                    firebaseManager.addToFavorites(property.getId(), new FirebaseManager.FirebaseCallback<Boolean>() {
+                        @Override
+                        public void onSuccess(Boolean result) {
+                            Toast.makeText(PropertyDetailActivity.this, "Добавлено в избранное", Toast.LENGTH_SHORT).show();
+                            updateFavoriteButton();
+                        }
+                        @Override
+                        public void onError(String error) {
+                            Toast.makeText(PropertyDetailActivity.this, "Ошибка: " + error, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
+            }
+            @Override
+            public void onError(String error) {
+                Toast.makeText(PropertyDetailActivity.this, "Ошибка: " + error, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+}
+</file>
+
+<file path="app/src/main/java/com/example/borisovegor331/RegisterActivity.java">
+package com.example.borisovegor331;
+
+import androidx.appcompat.app.AppCompatActivity;
+import android.content.Intent;
+import android.os.Bundle;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.TextView;
+import android.widget.Toast;
+
+public class RegisterActivity extends AppCompatActivity {
+
+    private EditText etUsername, etEmail, etPhone, etPassword, etConfirmPassword;
+    private Button btnRegister;
+    private TextView tvLogin;
+    private FirebaseManager firebaseManager;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_register);
+
+        firebaseManager = FirebaseManager.getInstance();
+
+        etUsername = findViewById(R.id.etUsername);
+        etEmail = findViewById(R.id.etEmail);
+        etPhone = findViewById(R.id.etPhone);
+        etPassword = findViewById(R.id.etPassword);
+        etConfirmPassword = findViewById(R.id.etConfirmPassword);
+        btnRegister = findViewById(R.id.btnRegister);
+        tvLogin = findViewById(R.id.tvLogin);
+
+        btnRegister.setOnClickListener(v -> register());
+        tvLogin.setOnClickListener(v -> finish());
+    }
+
+    private void register() {
+        String username = etUsername.getText().toString().trim();
+        String email = etEmail.getText().toString().trim();
+        String phone = etPhone.getText().toString().trim();
+        String password = etPassword.getText().toString().trim();
+        String confirmPassword = etConfirmPassword.getText().toString().trim();
+
+        if (username.isEmpty()) {
+            etUsername.setError("Введите имя");
+            return;
+        }
+        if (email.isEmpty()) {
+            etEmail.setError("Введите email");
+            return;
+        }
+        if (phone.isEmpty()) {
+            etPhone.setError("Введите телефон");
+            return;
+        }
+        if (password.isEmpty()) {
+            etPassword.setError("Введите пароль");
+            return;
+        }
+        if (password.length() < 6) {
+            etPassword.setError("Пароль должен быть не менее 6 символов");
+            return;
+        }
+        if (!password.equals(confirmPassword)) {
+            etConfirmPassword.setError("Пароли не совпадают");
+            return;
+        }
+
+        firebaseManager.registerUser(email, password, username, phone, new FirebaseManager.FirebaseCallback<User>() {
+            @Override
+            public void onSuccess(User user) {
+                UserSessionManager sessionManager = new UserSessionManager(RegisterActivity.this);
+                sessionManager.saveUser(user);
+
+                Toast.makeText(RegisterActivity.this, "Регистрация успешна!", Toast.LENGTH_LONG).show();
+
+                Intent intent = new Intent(RegisterActivity.this, MainActivity.class);
+                intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                startActivity(intent);
+                finish();
+            }
+
+            @Override
+            public void onError(String error) {
+                Toast.makeText(RegisterActivity.this, "Ошибка: " + error, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+}
+</file>
+
+<file path="app/src/main/java/com/example/borisovegor331/User.java">
+package com.example.borisovegor331;
+
+import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.List;
+
+public class User implements Serializable {
+    private String id;  // Firebase UID (String!)
+    private String email;
+    private String password;
+    private String username;
+    private String phone;
+    private List<Property> myProperties;
+    private List<Property> favorites;
+
+    public User() {
+        this.myProperties = new ArrayList<>();
+        this.favorites = new ArrayList<>();
+    }
+
+    public User(String email, String password, String username, String phone) {
+        this.email = email;
+        this.password = password;
+        this.username = username;
+        this.phone = phone;
+        this.myProperties = new ArrayList<>();
+        this.favorites = new ArrayList<>();
+    }
+
+    public String getId() { return id; }
+    public void setId(String id) { this.id = id; }
+
+    public String getEmail() { return email; }
+    public void setEmail(String email) { this.email = email; }
+
+    public String getPassword() { return password; }
+    public void setPassword(String password) { this.password = password; }
+
+    public String getUsername() { return username; }
+    public void setUsername(String username) { this.username = username; }
+
+    public String getPhone() { return phone; }
+    public void setPhone(String phone) { this.phone = phone; }
+
+    public List<Property> getMyProperties() { return myProperties; }
+    public void setMyProperties(List<Property> myProperties) { this.myProperties = myProperties; }
+
+    public List<Property> getFavorites() { return favorites; }
+    public void setFavorites(List<Property> favorites) { this.favorites = favorites; }
+}
+</file>
+
+<file path="app/src/main/java/com/example/borisovegor331/UserSessionManager.java">
+package com.example.borisovegor331;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+
+public class UserSessionManager {
+    private static final String PREF_NAME = "UserSession";
+    private static final String KEY_IS_LOGGED_IN = "isLoggedIn";
+    private static final String KEY_CURRENT_USER = "currentUser";
+
+    private SharedPreferences sharedPreferences;
+    private Gson gson;
+
+    public UserSessionManager(Context context) {
+        sharedPreferences = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+        gson = new GsonBuilder().setLenient().create();
+    }
+
+    public void saveUser(User user) {
+        SharedPreferences.Editor editor = sharedPreferences.edit();
+        String userJson = gson.toJson(user);
+        editor.putString(KEY_CURRENT_USER, userJson);
+        editor.putBoolean(KEY_IS_LOGGED_IN, true);
+        editor.apply();
+    }
+
+    public User getCurrentUser() {
+        String userJson = sharedPreferences.getString(KEY_CURRENT_USER, "");
+        if (userJson.isEmpty()) {
+            return null;
+        }
+        return gson.fromJson(userJson, User.class);
+    }
+
+    public boolean isLoggedIn() {
+        return sharedPreferences.getBoolean(KEY_IS_LOGGED_IN, false);
+    }
+
+    public void logout() {
+        sharedPreferences.edit().clear().apply();
+    }
+
+    public void updateCurrentUser(User user) {
+        saveUser(user);
+    }
+}
+</file>
+
+<file path="app/src/main/res/drawable/ic_favorite_border.xml">
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,21.35L10.55,20.03C5.4,15.36 2,12.27 2,8.5 2,5.41 4.42,3 7.5,3c1.74,0 3.41,0.81 4.5,2.08C13.09,3.81 14.76,3 16.5,3 19.58,3 22,5.41 22,8.5c0,3.77 -3.4,6.86 -8.55,11.54L12,21.35z" />
+</vector>
+</file>
+
+<file path="app/src/main/res/layout/activity_login.xml">
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/gray_light">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="32dp"
+        android:gravity="center"
+        android:layout_gravity="center">
+
+        <!-- Иконка дома -->
+        <ImageView
+            android:layout_width="100dp"
+            android:layout_height="100dp"
+            android:src="@drawable/ic_house_large"
+            android:tint="@color/primary_red"
+            android:layout_marginBottom="16dp"/>
+
+        <!-- Название -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Агентство недвижимости"
+            android:textSize="24sp"
+            android:textStyle="bold"
+            android:textColor="@color/primary_red"
+            android:gravity="center"
+            android:layout_marginBottom="48dp"/>
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            app:boxBackgroundMode="outline"
+            app:boxStrokeColor="@color/primary_red"
+            app:hintTextColor="@color/primary_red">
+
+            <EditText
+                android:id="@+id/etEmail"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Email"
+                android:inputType="textEmailAddress"
+                android:textColor="@color/black"/>
+
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="24dp"
+            app:boxBackgroundMode="outline"
+            app:boxStrokeColor="@color/primary_red"
+            app:hintTextColor="@color/primary_red"
+            app:passwordToggleEnabled="true">
+
+            <EditText
+                android:id="@+id/etPassword"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="Пароль"
+                android:inputType="textPassword"
+                android:textColor="@color/black"/>
+
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <Button
+            android:id="@+id/btnLogin"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Войти"
+            android:backgroundTint="@color/primary_red"
+            android:textColor="@color/white"
+            android:textSize="16sp"
+            android:padding="12dp"
+            android:layout_marginBottom="16dp"
+            app:cornerRadius="12dp"/>
+
+        <TextView
+            android:id="@+id/tvRegister"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Нет аккаунта? Зарегистрироваться"
+            android:textColor="@color/primary_red"
+            android:textSize="14sp"/>
+
+    </LinearLayout>
+
+</ScrollView>
+</file>
+
+<file path="app/src/main/res/layout/activity_main.xml">
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/gray_light">
+
+    <androidx.appcompat.widget.Toolbar
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        android:background="@color/primary_red"
+        app:title="Real Estate"
+        app:titleTextColor="@color/white"
+        app:titleTextAppearance="@style/TextAppearance.AppCompat.Widget.ActionBar.Title">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="end"
+            android:orientation="horizontal"
+            android:layout_marginEnd="16dp">
+
+            <RelativeLayout
+                android:id="@+id/favoritesLayout"
+                android:layout_width="48dp"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:background="?selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/ivFavorites"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_favorite_border"
+                    android:layout_centerInParent="true"
+                    android:tint="@color/white"/>
+
+            </RelativeLayout>
+
+            <RelativeLayout
+                android:id="@+id/profileLayout"
+                android:layout_width="48dp"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:background="?selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/ivProfile"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_profile"
+                    android:layout_centerInParent="true"
+                    android:tint="@color/white"/>
+
+            </RelativeLayout>
+
+        </LinearLayout>
+
+    </androidx.appcompat.widget.Toolbar>
+
+    <Button
+        android:id="@+id/btnAddProperty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="+ Добавить объявление"
+        android:backgroundTint="@color/primary_red"
+        android:textColor="@color/white"
+        android:textSize="16sp"
+        android:padding="12dp"
+        android:layout_margin="16dp"
+        android:fontFamily="sans-serif-medium"
+        app:cornerRadius="12dp"/>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/recyclerView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:padding="4dp"
+        android:clipToPadding="false"/>
+
+</LinearLayout>
+</file>
+
+<file path="app/src/main/res/layout/activity_property_detail.xml">
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FFFFFF">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <ImageView
+            android:id="@+id/detailImage"
+            android:layout_width="match_parent"
+            android:layout_height="250dp"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_apartment"
+            android:background="#E0E0E0"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="20dp">
+
+            <TextView
+                android:id="@+id/detailTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Название объекта"
+                android:textSize="24sp"
+                android:textStyle="bold"
+                android:textColor="#333333"/>
+
+            <TextView
+                android:id="@+id/detailAddress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Адрес"
+                android:textSize="16sp"
+                android:textColor="#666666"
+                android:layout_marginTop="8dp"/>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="#E0E0E0"
+                android:layout_marginVertical="16dp"/>
+
+            <TextView
+                android:id="@+id/detailPrice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Цена"
+                android:textSize="28sp"
+                android:textStyle="bold"
+                android:textColor="#4CAF50"/>
+
+            <TextView
+                android:id="@+id/detailDescription"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Описание объекта"
+                android:textSize="16sp"
+                android:textColor="#333333"
+                android:layout_marginTop="16dp"/>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="32dp">
+
+                <Button
+                    android:id="@+id/btnFavorite"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="☆ В избранное"
+                    android:backgroundTint="#F44336"
+                    android:layout_marginEnd="8dp"/>
+
+                <Button
+                    android:id="@+id/btnContact"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Связаться"
+                    android:backgroundTint="#4CAF50"
+                    android:layout_marginStart="8dp"/>
+
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btnBack"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Назад"
+                android:backgroundTint="#9E9E9E"
+                android:layout_marginTop="16dp"/>
+
+        </LinearLayout>
+
+    </LinearLayout>
+
+</ScrollView>
+</file>
+
+<file path="app/src/main/res/layout/item_property.xml">
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_margin="12dp"
+    app:cardCornerRadius="16dp"
+    app:cardElevation="2dp"
+    app:cardBackgroundColor="@color/white">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:padding="16dp">
+
+        <ImageView
+            android:id="@+id/propertyImage"
+            android:layout_width="90dp"
+            android:layout_height="90dp"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_apartment"
+            android:background="@color/gray_medium"
+            app:cardCornerRadius="12dp"/>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingStart="16dp"
+            android:paddingEnd="8dp">
+
+            <TextView
+                android:id="@+id/propertyTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Название объекта"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:textColor="@color/black"
+                android:maxLines="1"
+                android:ellipsize="end"/>
+
+            <TextView
+                android:id="@+id/propertyAddress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Адрес"
+                android:textSize="13sp"
+                android:textColor="@color/gray_dark"
+                android:layout_marginTop="4dp"
+                android:maxLines="1"
+                android:ellipsize="end"/>
+
+            <TextView
+                android:id="@+id/propertyPrice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Цена"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:textColor="@color/primary_red"
+                android:layout_marginTop="8dp"/>
+
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/favoriteButton"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:src="@drawable/ic_favorite_border"
+            android:padding="4dp"
+            android:layout_gravity="center_vertical"
+            android:background="?selectableItemBackgroundBorderless"/>
+
+        <ImageView
+            android:id="@+id/arrowIcon"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:src="@drawable/ic_arrow_forward"
+            android:layout_gravity="center_vertical"
+            android:tint="@color/gray_dark"/>
+
+    </LinearLayout>
+
+</androidx.cardview.widget.CardView>
+</file>
+
+<file path="app/src/main/res/values/colors.xml">
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Основные цвета -->
+    <color name="primary_red">#D32F2F</color>
+    <color name="primary_dark_red">#C62828</color>
+    <color name="primary_light_red">#EF5350</color>
+    <color name="accent_red">#F44336</color>
+
+    <!-- Дополнительные цвета -->
+    <color name="white">#FFFFFF</color>
+    <color name="black">#212121</color>
+    <color name="gray_light">#F5F5F5</color>
+    <color name="gray_medium">#E0E0E0</color>
+    <color name="gray_dark">#757575</color>
+
+    <!-- Для избранного -->
+    <color name="favorite_active">#F44336</color>
+    <color name="favorite_inactive">#BDBDBD</color>
+</resources>
+</file>
+
+<file path="app/src/main/res/values/themes.xml">
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Borisovegor331" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <!-- Primary brand color -->
+        <item name="colorPrimary">@color/primary_red</item>
+        <item name="colorPrimaryVariant">@color/primary_dark_red</item>
+        <item name="colorOnPrimary">@color/white</item>
+
+        <!-- Secondary brand color -->
+        <item name="colorSecondary">@color/accent_red</item>
+        <item name="colorSecondaryVariant">@color/primary_dark_red</item>
+        <item name="colorOnSecondary">@color/white</item>
+
+        <!-- Status bar color -->
+        <item name="android:statusBarColor">@color/primary_dark_red</item>
+
+        <!-- Background -->
+        <item name="android:windowBackground">@color/gray_light</item>
+
+        <!-- Button styles -->
+        <item name="materialButtonStyle">@style/RedButton</item>
+    </style>
+
+    <style name="RedButton" parent="Widget.MaterialComponents.Button">
+        <item name="backgroundTint">@color/primary_red</item>
+        <item name="android:textColor">@color/white</item>
+        <item name="cornerRadius">8dp</item>
+    </style>
+</resources>
+</file>
+
+<file path="build.gradle">
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.1.0'
+        classpath 'com.google.gms:google-services:4.4.0'
+    }
+}
+
+tasks.register('clean', Delete) {
+    delete rootProject.buildDir
+}
+</file>
+
+<file path="gradle/wrapper/gradle-wrapper.properties">
+distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionUrl=https\://services.gradle.org/distributions/gradle-8.7-bin.zip
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
 </file>
 
 </files>

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "793897995004",
+    "project_id": "realestateapp-ecbd4",
+    "storage_bucket": "realestateapp-ecbd4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:793897995004:android:eb97c4c56a83475694e579",
+        "android_client_info": {
+          "package_name": "com.example.borisovegor331"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAXRSViU_5-EcSWmbNunX56y7cuodzDORw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

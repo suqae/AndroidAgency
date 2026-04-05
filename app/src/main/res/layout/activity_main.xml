@@ -1,87 +1,76 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.coordinatorlayout.widget.CoordinatorLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="@color/gray_light">
+    android:background="@color/background_subtle">
 
-    <androidx.appcompat.widget.Toolbar
-        android:id="@+id/toolbar"
+    <com.google.android.material.appbar.AppBarLayout
         android:layout_width="match_parent"
-        android:layout_height="?attr/actionBarSize"
-        android:background="@color/primary_red"
-        app:title="Real Estate"
-        app:titleTextColor="@color/white"
-        app:titleTextAppearance="@style/TextAppearance.AppCompat.Widget.ActionBar.Title">
+        android:layout_height="wrap_content"
+        android:background="@android:color/transparent"
+        app:elevation="0dp">
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="end"
-            android:orientation="horizontal"
-            android:layout_marginEnd="16dp">
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp">
 
             <RelativeLayout
-                android:id="@+id/favoritesLayout"
-                android:layout_width="48dp"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:background="?selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true">
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
 
-                <ImageView
-                    android:id="@+id/ivFavorites"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:src="@drawable/ic_favorite_border"
-                    android:layout_centerInParent="true"
-                    android:tint="@color/white"/>
-
-            </RelativeLayout>
-
-            <RelativeLayout
-                android:id="@+id/profileLayout"
-                android:layout_width="48dp"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:background="?selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true">
+                <TextView
+                    android:id="@+id/tvWelcome"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Найдите свой уют"
+                    android:textColor="@color/text_main"
+                    android:textSize="24sp"
+                    android:fontFamily="sans-serif-black" />
 
                 <ImageView
                     android:id="@+id/ivProfile"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_alignParentEnd="true"
+                    android:background="@drawable/bg_circle_avatar"
+                    android:padding="8dp"
                     android:src="@drawable/ic_profile"
-                    android:layout_centerInParent="true"
-                    android:tint="@color/white"/>
-
+                    app:tint="@color/brand_primary" />
             </RelativeLayout>
 
+            <androidx.appcompat.widget.SearchView
+                android:id="@+id/searchView"
+                android:layout_width="match_parent"
+                android:layout_height="50dp"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_search_modern"
+                app:iconifiedByDefault="false"
+                app:queryBackground="@android:color/transparent"
+                app:queryHint="Город, улица, название..." />
         </LinearLayout>
-
-    </androidx.appcompat.widget.Toolbar>
-
-    <Button
-        android:id="@+id/btnAddProperty"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="+ Добавить объявление"
-        android:backgroundTint="@color/primary_red"
-        android:textColor="@color/white"
-        android:textSize="16sp"
-        android:padding="12dp"
-        android:layout_margin="16dp"
-        android:fontFamily="sans-serif-medium"
-        app:cornerRadius="12dp"/>
+    </com.google.android.material.appbar.AppBarLayout>
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/recyclerView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:padding="4dp"
-        android:clipToPadding="false"/>
+        app:layout_behavior="@string/appbar_scrolling_view_behavior"
+        android:paddingHorizontal="8dp"/>
 
-</LinearLayout>
+    <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+        android:id="@+id/btnAddProperty"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="24dp"
+        android:text="Добавить"
+        android:textColor="@color/white"
+        app:icon="@android:drawable/ic_input_add"
+        app:iconTint="@color/white"
+        app:backgroundTint="@color/brand_primary" />
+
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

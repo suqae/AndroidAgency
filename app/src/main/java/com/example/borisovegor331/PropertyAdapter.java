@@ -1,9 +1,6 @@
 package com.example.borisovegor331;
 
 import android.content.Context;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.net.Uri;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -11,131 +8,125 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
-import java.io.File;
+import com.bumptech.glide.Glide;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.List;
+import java.util.Locale;
 
 public class PropertyAdapter extends RecyclerView.Adapter<PropertyAdapter.PropertyViewHolder> {
 
     private List<Property> propertyList;
     private OnItemClickListener listener;
-    private boolean showFavoriteButton;
     private UserSessionManager sessionManager;
     private Context context;
 
     public interface OnItemClickListener {
         void onItemClick(Property property);
         void onFavoriteClick(Property property);
+        void onDeleteClick(Property property);
     }
 
-    public PropertyAdapter(List<Property> propertyList, OnItemClickListener listener, boolean showFavoriteButton) {
+    public PropertyAdapter(List<Property> propertyList, OnItemClickListener listener) {
         this.propertyList = propertyList;
         this.listener = listener;
-        this.showFavoriteButton = showFavoriteButton;
-        this.sessionManager = null;
-    }
-
-    public void updateProperties(List<Property> newList) {
-        this.propertyList = newList;
-        notifyDataSetChanged();
     }
 
     @NonNull
     @Override
     public PropertyViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         context = parent.getContext();
-        View view = LayoutInflater.from(context)
-                .inflate(R.layout.item_property, parent, false);
-        if (sessionManager == null) {
-            sessionManager = new UserSessionManager(context);
-        }
+        View view = LayoutInflater.from(context).inflate(R.layout.item_property, parent, false);
+        sessionManager = new UserSessionManager(context);
         return new PropertyViewHolder(view);
-    }
-
-    private void loadImageIntoImageView(ImageView imageView, Property property) {
-        // Пробуем загрузить из пути к файлу
-        if (property.getImagePath() != null && !property.getImagePath().isEmpty()) {
-            try {
-                File imgFile = new File(property.getImagePath());
-                if (imgFile.exists()) {
-                    Bitmap bitmap = BitmapFactory.decodeFile(imgFile.getAbsolutePath());
-                    if (bitmap != null) {
-                        imageView.setImageBitmap(bitmap);
-                        return;
-                    }
-                }
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
-        }
-
-        // Пробуем загрузить из URI
-        if (property.getImageUri() != null && !property.getImageUri().isEmpty()) {
-            try {
-                Uri imageUri = Uri.parse(property.getImageUri());
-                imageView.setImageURI(imageUri);
-                return;
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
-        }
-
-        // Используем ресурс по умолчанию
-        imageView.setImageResource(property.getImageResource());
     }
 
     @Override
     public void onBindViewHolder(@NonNull PropertyViewHolder holder, int position) {
         Property property = propertyList.get(position);
 
-        // Загружаем изображение
-        loadImageIntoImageView(holder.imageView, property);
+        // 1. Загрузка фото через Glide
+        Glide.with(context)
+                .load(property.getImagePath())
+                .placeholder(R.drawable.ic_apartment)
+                .error(R.drawable.ic_apartment)
+                .into(holder.imageView);
 
-        holder.titleView.setText(property.getTitle());
-        holder.addressView.setText(property.getAddress());
-        holder.priceView.setText(property.getPrice());
-
-        // Настройка кнопки
-        if (showFavoriteButton) {
-            holder.favoriteButton.setVisibility(View.VISIBLE);
-
-            // Определяем, какую иконку показывать
-            User currentUser = sessionManager.getCurrentUser();
-            if (currentUser != null && property.getOwnerEmail() != null &&
-                    property.getOwnerEmail().equals(currentUser.getEmail())) {
-                // Если это объявление пользователя - показываем корзину
-                holder.favoriteButton.setImageResource(R.drawable.ic_delete);
-            } else {
-                // Иначе показываем сердечко избранного
-                if (currentUser != null && currentUser.isFavorite(property)) {
-                    holder.favoriteButton.setImageResource(R.drawable.ic_favorite_filled);
-                } else {
-                    holder.favoriteButton.setImageResource(R.drawable.ic_favorite_border);
-                }
-            }
-
-            holder.favoriteButton.setOnClickListener(v -> {
-                if (listener != null) {
-                    listener.onFavoriteClick(property);
-                    // Обновляем иконку после клика
-                    User updatedUser = sessionManager.getCurrentUser();
-                    if (updatedUser != null && property.getOwnerEmail() != null &&
-                            property.getOwnerEmail().equals(updatedUser.getEmail())) {
-                        holder.favoriteButton.setImageResource(R.drawable.ic_delete);
-                    } else if (updatedUser != null && updatedUser.isFavorite(property)) {
-                        holder.favoriteButton.setImageResource(R.drawable.ic_favorite_filled);
-                    } else {
-                        holder.favoriteButton.setImageResource(R.drawable.ic_favorite_border);
-                    }
-                }
-            });
-        } else {
-            holder.favoriteButton.setVisibility(View.GONE);
+        // 2. Установка иконок типов недвижимости
+        String type = property.getType() != null ? property.getType() : "Apartment";
+        switch (type) {
+            case "House":
+                holder.typeIcon.setImageResource(R.drawable.ic_home);
+                break;
+            case "Office":
+                holder.typeIcon.setImageResource(R.drawable.ic_business);
+                break;
+            default:
+                holder.typeIcon.setImageResource(R.drawable.ic_apartment);
+                break;
         }
 
-        holder.itemView.setOnClickListener(v -> {
-            if (listener != null) {
-                listener.onItemClick(property);
+        // 3. Текстовые данные
+        holder.titleView.setText(property.getTitle());
+        holder.addressView.setText(property.getAddress());
+
+        // 4. ФОРМАТИРОВАНИЕ ЦЕНЫ (НОВОЕ)
+        String rawPrice = property.getPrice();
+        try {
+            // Оставляем только цифры
+            String cleanPrice = rawPrice.replaceAll("[^0-9]", "");
+            if (!cleanPrice.isEmpty()) {
+                double priceValue = Double.parseDouble(cleanPrice);
+
+                // Настраиваем формат: пробел как разделитель тысяч
+                DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.US);
+                symbols.setGroupingSeparator(' ');
+                DecimalFormat formatter = new DecimalFormat("#,###", symbols);
+
+                String formattedPrice = formatter.format(priceValue) + " ₽";
+                holder.priceView.setText(formattedPrice);
+            } else {
+                holder.priceView.setText(rawPrice);
             }
+        } catch (Exception e) {
+            holder.priceView.setText(rawPrice + " ₽");
+        }
+
+        // 5. Логика кнопок (Своё объявление - удаление, чужое - избранное)
+        User currentUser = sessionManager.getCurrentUser();
+        boolean isMine = currentUser != null && property.getOwnerEmail() != null &&
+                property.getOwnerEmail().equals(currentUser.getEmail());
+
+        if (isMine) {
+            holder.deleteButton.setVisibility(View.VISIBLE);
+            holder.favoriteButton.setVisibility(View.GONE);
+        } else {
+            holder.deleteButton.setVisibility(View.GONE);
+            holder.favoriteButton.setVisibility(View.VISIBLE);
+            checkIsFavorite(property, holder);
+        }
+
+        // Слушатели событий
+        holder.favoriteButton.setOnClickListener(v -> {
+            if (listener != null) listener.onFavoriteClick(property);
+        });
+
+        holder.deleteButton.setOnClickListener(v -> {
+            if (listener != null) listener.onDeleteClick(property);
+        });
+
+        holder.itemView.setOnClickListener(v -> {
+            if (listener != null) listener.onItemClick(property);
+        });
+    }
+
+    private void checkIsFavorite(Property property, PropertyViewHolder holder) {
+        FirebaseManager.getInstance().isFavorite(property.getId(), new FirebaseManager.FirebaseCallback<Boolean>() {
+            @Override
+            public void onSuccess(Boolean isFav) {
+                holder.favoriteButton.setImageResource(isFav ? R.drawable.ic_favorite_filled : R.drawable.ic_favorite_border);
+            }
+            @Override public void onError(String error) {}
         });
     }
 
@@ -144,13 +135,14 @@ public class PropertyAdapter extends RecyclerView.Adapter<PropertyAdapter.Proper
         return propertyList != null ? propertyList.size() : 0;
     }
 
+    public void updateProperties(List<Property> newList) {
+        this.propertyList = newList;
+        notifyDataSetChanged();
+    }
+
     public static class PropertyViewHolder extends RecyclerView.ViewHolder {
-        ImageView imageView;
-        TextView titleView;
-        TextView addressView;
-        TextView priceView;
-        ImageView favoriteButton;
-        ImageView arrowIcon;
+        ImageView imageView, favoriteButton, deleteButton, typeIcon;
+        TextView titleView, addressView, priceView;
 
         public PropertyViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -159,7 +151,8 @@ public class PropertyAdapter extends RecyclerView.Adapter<PropertyAdapter.Proper
             addressView = itemView.findViewById(R.id.propertyAddress);
             priceView = itemView.findViewById(R.id.propertyPrice);
             favoriteButton = itemView.findViewById(R.id.favoriteButton);
-            arrowIcon = itemView.findViewById(R.id.arrowIcon);
+            deleteButton = itemView.findViewById(R.id.btnDeleteItem);
+            typeIcon = itemView.findViewById(R.id.ivTypeIcon);
         }
     }
 }

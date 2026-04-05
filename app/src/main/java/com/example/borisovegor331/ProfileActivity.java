@@ -3,12 +3,13 @@ package com.example.borisovegor331;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.util.ArrayList;
+import java.util.List;
 
 public class ProfileActivity extends AppCompatActivity {
 
@@ -16,7 +17,7 @@ public class ProfileActivity extends AppCompatActivity {
     private RecyclerView rvMyProperties, rvFavorites;
     private Button btnEditProfile, btnLogout;
     private UserSessionManager sessionManager;
-    private DataManager dataManager;
+    private FirebaseManager firebaseManager;
     private User currentUser;
     private PropertyAdapter myPropertiesAdapter, favoritesAdapter;
 
@@ -25,8 +26,8 @@ public class ProfileActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_profile);
 
+        firebaseManager = FirebaseManager.getInstance();
         sessionManager = new UserSessionManager(this);
-        dataManager = DataManager.getInstance(this);
         currentUser = sessionManager.getCurrentUser();
 
         if (currentUser == null) {
@@ -43,18 +44,13 @@ public class ProfileActivity extends AppCompatActivity {
         btnEditProfile = findViewById(R.id.btnEditProfile);
         btnLogout = findViewById(R.id.btnLogout);
 
-        // Заполнение информации о пользователе
         tvUsername.setText(currentUser.getUsername());
         tvEmail.setText(currentUser.getEmail());
         tvPhone.setText(currentUser.getPhone());
 
-        // Получаем объявления пользователя из общей базы
-        refreshMyProperties();
-
-        // Настройка RecyclerView для моих объявлений (с возможностью удаления)
+        // --- Настройка списка "Мои объявления" ---
         rvMyProperties.setLayoutManager(new LinearLayoutManager(this));
-        myPropertiesAdapter = new PropertyAdapter(
-                dataManager.getPropertiesByUser(currentUser.getEmail()),
+        myPropertiesAdapter = new PropertyAdapter(new ArrayList<>(),
                 new PropertyAdapter.OnItemClickListener() {
                     @Override
                     public void onItemClick(Property property) {
@@ -65,18 +61,21 @@ public class ProfileActivity extends AppCompatActivity {
 
                     @Override
                     public void onFavoriteClick(Property property) {
-                        // Удаление объявления
+                        // В списке своих объявлений клик по сердечку не нужен,
+                        // так как там отображается корзина
+                    }
+
+                    @Override
+                    public void onDeleteClick(Property property) {
+                        // Вызываем метод удаления своего объявления
                         deleteProperty(property);
                     }
-                },
-                true // Показываем кнопку удаления (избранное = удаление в этом контексте)
-        );
+                });
         rvMyProperties.setAdapter(myPropertiesAdapter);
 
-        // Настройка RecyclerView для избранного
+        // --- Настройка списка "Избранное" ---
         rvFavorites.setLayoutManager(new LinearLayoutManager(this));
-        favoritesAdapter = new PropertyAdapter(
-                currentUser.getFavorites(),
+        favoritesAdapter = new PropertyAdapter(new ArrayList<>(),
                 new PropertyAdapter.OnItemClickListener() {
                     @Override
                     public void onItemClick(Property property) {
@@ -87,15 +86,19 @@ public class ProfileActivity extends AppCompatActivity {
 
                     @Override
                     public void onFavoriteClick(Property property) {
-                        currentUser.removeFavorite(property);
-                        sessionManager.updateCurrentUser(currentUser);
-                        favoritesAdapter.notifyDataSetChanged();
-                        Toast.makeText(ProfileActivity.this, "Удалено из избранного", Toast.LENGTH_SHORT).show();
+                        // Удаление из избранного (клик по сердечку)
+                        removeFromFavorites(property);
                     }
-                },
-                true
-        );
+
+                    @Override
+                    public void onDeleteClick(Property property) {
+                        // В списке избранного корзина не отображается (только у владельцев)
+                    }
+                });
         rvFavorites.setAdapter(favoritesAdapter);
+
+        loadMyProperties();
+        loadFavorites();
 
         btnEditProfile.setOnClickListener(v -> {
             Intent intent = new Intent(ProfileActivity.this, EditProfileActivity.class);
@@ -103,45 +106,76 @@ public class ProfileActivity extends AppCompatActivity {
         });
 
         btnLogout.setOnClickListener(v -> {
+            firebaseManager.logout();
             sessionManager.logout();
             Toast.makeText(this, "Вы вышли из аккаунта", Toast.LENGTH_SHORT).show();
             startActivity(new Intent(ProfileActivity.this, LoginActivity.class));
             finish();
         });
 
-        // Проверяем, нужно ли открыть вкладку избранного
         boolean openFavorites = getIntent().getBooleanExtra("openFavorites", false);
-        if (openFavorites && currentUser.getFavorites().size() > 0) {
+        if (openFavorites) {
             rvFavorites.requestFocus();
-            rvFavorites.smoothScrollToPosition(0);
         }
     }
 
-    private void refreshMyProperties() {
-        // Обновляем список моих объявлений из общей базы
-        if (myPropertiesAdapter != null) {
-            myPropertiesAdapter.updateProperties(dataManager.getPropertiesByUser(currentUser.getEmail()));
-        }
+    private void loadMyProperties() {
+        firebaseManager.getUserProperties(new FirebaseManager.FirebaseCallback<List<Property>>() {
+            @Override
+            public void onSuccess(List<Property> properties) {
+                myPropertiesAdapter.updateProperties(properties);
+            }
+
+            @Override
+            public void onError(String error) {
+                Toast.makeText(ProfileActivity.this, "Ошибка загрузки: " + error, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void loadFavorites() {
+        firebaseManager.getUserFavorites(new FirebaseManager.FirebaseCallback<List<Property>>() {
+            @Override
+            public void onSuccess(List<Property> favorites) {
+                favoritesAdapter.updateProperties(favorites);
+            }
+
+            @Override
+            public void onError(String error) {
+                Toast.makeText(ProfileActivity.this, "Ошибка загрузки избранного: " + error, Toast.LENGTH_SHORT).show();
+            }
+        });
     }
 
     private void deleteProperty(Property property) {
-        // Проверяем, что пользователь - владелец
-        if (property.getOwnerEmail() != null && property.getOwnerEmail().equals(currentUser.getEmail())) {
-            // Удаляем из общей базы
-            dataManager.removeProperty(property);
+        firebaseManager.deleteProperty(property.getId(), new FirebaseManager.FirebaseCallback<Boolean>() {
+            @Override
+            public void onSuccess(Boolean result) {
+                loadMyProperties();
+                loadFavorites(); // Обновляем оба списка на случай, если оно было в избранном
+                Toast.makeText(ProfileActivity.this, "Объявление удалено", Toast.LENGTH_SHORT).show();
+            }
 
-            // Удаляем из избранного у всех пользователей (в реальном приложении нужно обойти всех)
-            // Для простоты просто обновляем текущего пользователя
-            currentUser.removeFavorite(property);
-            sessionManager.updateCurrentUser(currentUser);
+            @Override
+            public void onError(String error) {
+                Toast.makeText(ProfileActivity.this, "Ошибка удаления: " + error, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
 
-            refreshMyProperties();
-            favoritesAdapter.notifyDataSetChanged();
+    private void removeFromFavorites(Property property) {
+        firebaseManager.removeFromFavorites(property.getId(), new FirebaseManager.FirebaseCallback<Boolean>() {
+            @Override
+            public void onSuccess(Boolean result) {
+                loadFavorites();
+                Toast.makeText(ProfileActivity.this, "Удалено из избранного", Toast.LENGTH_SHORT).show();
+            }
 
-            Toast.makeText(this, "Объявление удалено", Toast.LENGTH_SHORT).show();
-        } else {
-            Toast.makeText(this, "Вы не можете удалить чужое объявление", Toast.LENGTH_SHORT).show();
-        }
+            @Override
+            public void onError(String error) {
+                Toast.makeText(ProfileActivity.this, "Ошибка: " + error, Toast.LENGTH_SHORT).show();
+            }
+        });
     }
 
     @Override
@@ -152,19 +186,8 @@ public class ProfileActivity extends AppCompatActivity {
             tvUsername.setText(currentUser.getUsername());
             tvEmail.setText(currentUser.getEmail());
             tvPhone.setText(currentUser.getPhone());
-            refreshMyProperties();
-            favoritesAdapter.notifyDataSetChanged();
-        }
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == 1 && resultCode == RESULT_OK) {
-            currentUser = sessionManager.getCurrentUser();
-            tvUsername.setText(currentUser.getUsername());
-            tvEmail.setText(currentUser.getEmail());
-            tvPhone.setText(currentUser.getPhone());
+            loadMyProperties();
+            loadFavorites();
         }
     }
 }

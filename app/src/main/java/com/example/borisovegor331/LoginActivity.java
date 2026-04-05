@@ -13,6 +13,7 @@ public class LoginActivity extends AppCompatActivity {
     private EditText etEmail, etPassword;
     private Button btnLogin;
     private TextView tvRegister;
+    private FirebaseManager firebaseManager;
     private UserSessionManager sessionManager;
 
     @Override
@@ -20,17 +21,11 @@ public class LoginActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_login);
 
+        firebaseManager = FirebaseManager.getInstance();
         sessionManager = new UserSessionManager(this);
 
-        // Создаем тестового пользователя, если нет ни одного
-        if (sessionManager.getAllUsers().isEmpty()) {
-            User testUser = new User("test@test.com", "1234", "Тестовый", "+79991234567");
-            sessionManager.saveUser(testUser);
-            Toast.makeText(this, "Создан тестовый пользователь: test@test.com / 1234", Toast.LENGTH_LONG).show();
-        }
-
-        // Проверяем, не авторизован ли пользователь уже
-        if (sessionManager.isLoggedIn()) {
+        // Проверяем, не залогинен ли уже пользователь
+        if (firebaseManager.isLoggedIn()) {
             startActivity(new Intent(LoginActivity.this, MainActivity.class));
             finish();
             return;
@@ -60,19 +55,19 @@ public class LoginActivity extends AppCompatActivity {
             return;
         }
 
-        try {
-            User user = sessionManager.getUserByCredentials(email, password);
-            if (user != null) {
+        firebaseManager.loginUser(email, password, new FirebaseManager.FirebaseCallback<User>() {
+            @Override
+            public void onSuccess(User user) {
                 sessionManager.saveUser(user);
-                Toast.makeText(this, "Добро пожаловать, " + user.getUsername() + "!", Toast.LENGTH_SHORT).show();
+                Toast.makeText(LoginActivity.this, "Добро пожаловать, " + user.getUsername() + "!", Toast.LENGTH_SHORT).show();
                 startActivity(new Intent(LoginActivity.this, MainActivity.class));
                 finish();
-            } else {
-                Toast.makeText(this, "Неверный email или пароль", Toast.LENGTH_SHORT).show();
             }
-        } catch (Exception e) {
-            Toast.makeText(this, "Ошибка входа: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-            e.printStackTrace();
-        }
+
+            @Override
+            public void onError(String error) {
+                Toast.makeText(LoginActivity.this, "Ошибка: " + error, Toast.LENGTH_SHORT).show();
+            }
+        });
     }
 }
